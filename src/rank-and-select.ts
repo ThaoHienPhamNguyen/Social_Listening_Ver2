@@ -39,17 +39,15 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   await deps.repo.resetShortlisted(today);
 
   for (const candidate of candidates) {
-    // Only Google Trends supplies growth_rate at the source level — that value
-    // must never be touched. YouTube/RSS always fetch with growth_rate: null,
-    // but discovery-ingest.ts preserves whatever rank-and-select last computed
+    // No source supplies growth_rate itself any more (Google Trends used to,
+    // until its RSS-feed replacement on 2026-11-13 — the feed has no growth
+    // figure). Every source fetches with growth_rate: null, but
+    // discovery-ingest.ts preserves whatever rank-and-select last computed
     // across same-day re-ingests (so is_shortlisted doesn't get reset either),
-    // which means a non-null growth_rate here could be a source-supplied value
-    // OR a stale figure from an earlier run today, computed against a
-    // metric_value that later re-ingests have since moved past. Recomputing
-    // every run for non-Google-Trends candidates keeps the baseline-derived
-    // growth_rate as fresh as metric_value always is.
-    if (candidate.source === 'google_trends') continue;
-
+    // which means a non-null growth_rate here could be a stale figure from an
+    // earlier run today, computed against a metric_value that later
+    // re-ingests have since moved past. Recomputing every run keeps the
+    // baseline-derived growth_rate as fresh as metric_value always is.
     const recent = await deps.repo.getRecentMetrics(candidate.source, candidate.keyword, since, today);
 
     let growthRate: number;

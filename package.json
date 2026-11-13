@@ -19,7 +19,6 @@
     "summarize-topics": "tsx src/run-summarize-topics.ts"
   },
   "dependencies": {
-    "@alkalisummer/google-trends-js": "^0.3.7",
     "@extractus/article-extractor": "^8.0.0",
     "@supabase/supabase-js": "^2.45.0",
     "entities": "^8.0.0",

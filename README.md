@@ -30,7 +30,7 @@ npm run rank       # computes growth_rate, shortlists top candidates per source
 
 Setup: apply `supabase/migrations/0003_create_candidate_topics_table.sql` (after `0001` and `0002`), and add a `YOUTUBE_API_KEY` secret in the GitHub repo (from a Google Cloud project with the YouTube Data API v3 enabled) and an `OPENAI_API_KEY` secret (from an OpenAI account with billing enabled — used for `gpt-5-nano` category classification, ~$0.07–0.35/month at current volume; see `docs/superpowers/specs/2026-08-22-discovery-category-accuracy-design.md`).
 
-Sources: Google Trends (`@alkalisummer/google-trends-js`, unofficial but verified working for `geo=VN`), YouTube Data API (official), and the existing `articles` table (keyword frequency in recent titles). Reddit and TikTok Creative Center are deliberately out of scope — see `docs/superpowers/specs/2026-08-21-discovery-layer-design.md` §7 for why.
+Sources: Google Trends (Google's public trending RSS feed, `trends.google.com/trending/rss?geo=VN` — replaced the unofficial `@alkalisummer/google-trends-js` scraper on 2026-11-13, see `docs/superpowers/specs/2026-11-13-google-trends-rss-feed-design.md`), YouTube Data API (official), and the existing `articles` table (keyword frequency in recent titles). Reddit and TikTok Creative Center are deliberately out of scope — see `docs/superpowers/specs/2026-08-21-discovery-layer-design.md` §7 for why.
 
 Schedule: `discovery-ingestion.yml` runs 1 hour after `rss-ingestion.yml` (09:00/12:00/21:00 ICT vs. 08:00/11:00/20:00 ICT) so it never reads the `articles` table while `ingest-rss` is mid-write and doesn't contend with it for GitHub Actions runners — see the schedule comment in the workflow file.
 

@@ -46,7 +46,7 @@ Lọc category dùng đúng giá trị snake_case đã có trong `config/sources
 
 ### Trending score — tái dùng `growth_rate` có sẵn
 
-`candidate_topics.growth_rate` (tính trong `rank-and-select.ts`) vốn đã là: `(metric_value hôm nay − trung bình metric_value 7 ngày trước) / trung bình đó`, sentinel `999` cho keyword chưa có lịch sử tuần trước. Đã được chuẩn hoá cùng 1 đơn vị (tỷ lệ) trên cả 3 nguồn (`normalizeGrowthRate()` trong `google-trends-source.ts`). Dashboard hiển thị trực tiếp giá trị này (nhân `× 100` để ra dạng phần trăm) làm "Trending score" — **không tính lại, không sửa backend**.
+`candidate_topics.growth_rate` (tính trong `rank-and-select.ts`) vốn đã là: `(metric_value hôm nay − trung bình metric_value 7 ngày trước) / trung bình đó`, sentinel `999` cho keyword chưa có lịch sử tuần trước. Đã được chuẩn hoá cùng 1 đơn vị (tỷ lệ) trên cả 3 nguồn (`normalizeGrowthRate()` trong `google-trends-source.ts` — đã bỏ từ 2026-11-13, Google Trends giờ cũng được `rank-and-select.ts` tính từ baseline; xem `2026-11-13-google-trends-rss-feed-design.md`). Dashboard hiển thị trực tiếp giá trị này (nhân `× 100` để ra dạng phần trăm) làm "Trending score" — **không tính lại, không sửa backend**.
 
 ### Share of voice — tính lúc render, không lưu vào DB
 

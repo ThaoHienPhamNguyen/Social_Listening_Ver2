@@ -1,39 +1,37 @@
-import GoogleTrendsApiImport from '@alkalisummer/google-trends-js';
+import Parser from 'rss-parser';
 import type { DiscoverySource } from './discovery-source';
 import type { RawCandidate } from '../types';
 
-// This library's compiled CJS output does `exports.default = <instance>`.
-// Under this project's `"type": "module"` + tsx (native ESM execution, not
-// TypeScript-compiled-to-CommonJS), Node's own CJS/ESM interop binds
-// `import X from 'pkg'` to the whole `module.exports` object rather than
-// unwrapping to `module.exports.default` — so the value actually received
-// here at runtime is `{ default: <instance> }`, not the instance itself,
-// even though the .d.ts (written assuming TS's esModuleInterop, a
-// compile-time-only transform that never runs when using tsx) types it as
-// the already-unwrapped instance. tsc alone cannot catch this mismatch.
-// Verified live in production (2026-08-21): "GoogleTrendsApi.dailyTrends is
-// not a function" without this. Checked at runtime rather than assumed, so
-// this stays correct if the interop behavior or the library's build changes.
-export function resolveGoogleTrendsApi<T extends { dailyTrends?: unknown }>(
-  imported: T | { default: T }
-): T {
-  return 'dailyTrends' in imported ? imported : (imported as { default: T }).default;
-}
-
-const GoogleTrendsApi = resolveGoogleTrendsApi(GoogleTrendsApiImport);
-
-// Google Trends' trafficGrowthRate is a percentage (e.g. 1000 = +1000%);
-// YouTube/RSS growth_rate (rank-and-select.ts) is a ratio (e.g. 2 = doubled).
-// Normalize to the ratio unit so candidate_topics.growth_rate is consistent
-// across all three sources.
-export function normalizeGrowthRate(percentGrowth: number): number {
-  return percentGrowth / 100;
-}
+// Google's own public "Trending now" RSS feed. Replaced the unofficial
+// @alkalisummer/google-trends-js scraper on 2026-11-13: that library broke
+// silently on 2026-11-05 ("Invalid response format: missing nested JSON" —
+// Google changed the internal endpoint it scraped) and had no newer release
+// to upgrade to. See docs/superpowers/specs/2026-11-13-google-trends-rss-feed-design.md.
+const FEED_URL = 'https://trends.google.com/trending/rss?geo=VN';
+const FETCH_TIMEOUT_MS = 15000;
 
 export interface GoogleTrendsItem {
   keyword: string;
   traffic: number;
-  trafficGrowthRate: number;
+}
+
+// The feed only gives a rounded, open-ended bucket ("100+", "1000+",
+// "20,000+") — the floor of that bucket is the best number available.
+export function parseApproxTraffic(value: string | undefined): number {
+  const digits = (value ?? '').replace(/\D/g, '');
+  return digits.length > 0 ? Number(digits) : 0;
+}
+
+const parser = new Parser<Record<string, never>, { approxTraffic?: string }>({
+  customFields: { item: [['ht:approx_traffic', 'approxTraffic']] },
+});
+
+export async function parseTrendsRss(xml: string): Promise<GoogleTrendsItem[]> {
+  const feed = await parser.parseString(xml);
+  return (feed.items ?? []).map((item) => ({
+    keyword: item.title ?? '',
+    traffic: parseApproxTraffic(item.approxTraffic),
+  }));
 }
 
 // Google Trends' daily list gives no extra context to tell a specific
@@ -42,11 +40,15 @@ export interface GoogleTrendsItem {
 // generic terms is just the term itself, no elaboration, unlike genuinely
 // specific trends whose relatedKeywords add real detail (e.g. a player's
 // name for a match). There's also no capitalization signal to lean on the
-// way RSS/Threads text extraction does — Google's response is already
-// lowercase. Hand-curated; add more here as they show up in production,
-// same maintenance model as keyword-extractor.ts's GENERIC_PHRASES.
+// way RSS/Threads text extraction does. Hand-curated; add more here as they
+// show up in production, same maintenance model as keyword-extractor.ts's
+// GENERIC_PHRASES.
 const GENERIC_SINGLE_WORDS = new Set(['xe', 'lào', 'thuế']);
 
+// The feed carries no growth figure (the old scraper's trafficGrowthRate),
+// so growth_rate is left null and rank-and-select.ts computes it from
+// candidate_topics' own 7-day history, same as YouTube/RSS.
+//
 // Google's own trending list doesn't contain duplicates, but our own
 // lowercase/trim normalization (below) can still collapse two distinct
 // entries into the same keyword. A batch upsert with two rows sharing one
@@ -57,30 +59,39 @@ export function toRawCandidates(items: GoogleTrendsItem[]): RawCandidate[] {
   const byKeyword = new Map<string, RawCandidate>();
   for (const item of items) {
     const keyword = item.keyword.toLowerCase().trim();
-    if (GENERIC_SINGLE_WORDS.has(keyword)) continue;
+    if (keyword.length === 0 || GENERIC_SINGLE_WORDS.has(keyword)) continue;
     const existing = byKeyword.get(keyword);
     if (existing && existing.metric_value >= item.traffic) continue;
-    byKeyword.set(keyword, {
-      keyword,
-      metric_value: item.traffic,
-      growth_rate: normalizeGrowthRate(item.trafficGrowthRate),
-    });
+    byKeyword.set(keyword, { keyword, metric_value: item.traffic, growth_rate: null });
   }
   return Array.from(byKeyword.values());
+}
+
+async function fetchFeed(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`Status code ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export class GoogleTrendsSource implements DiscoverySource {
   name = 'google_trends' as const;
 
-  // Note: GoogleTrendsApi.dailyTrends's DailyTrendingTopicsOptions type only
-  // accepts { geo, hl } — the library exposes no timeout/AbortSignal option
-  // (verified against its .d.ts files), so no FETCH_TIMEOUT_MS is wired here
-  // unlike youtube-source.ts / rss-fetcher.ts.
+  constructor(private fetchXml: (url: string) => Promise<string> = fetchFeed) {}
+
   async fetchCandidates(): Promise<RawCandidate[]> {
-    const { data, error } = await GoogleTrendsApi.dailyTrends({ geo: 'VN', hl: 'vi' });
-    if (error) {
-      throw new Error(`GoogleTrendsApi.dailyTrends failed: ${error.message}`);
+    const items = await parseTrendsRss(await this.fetchXml(FEED_URL));
+    // The old scraper failed by returning a parse error; a feed that changes
+    // shape could instead parse "successfully" into nothing. Treat that as a
+    // failure so it shows up in the run's errors instead of a quiet empty day.
+    if (items.length === 0) {
+      throw new Error('Google Trends RSS feed returned no items');
     }
-    return toRawCandidates(data ?? []);
+    return toRawCandidates(items);
   }
 }

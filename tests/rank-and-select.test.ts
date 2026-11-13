@@ -19,14 +19,35 @@ function candidate(overrides: Partial<CandidateTopic>): CandidateTopic {
 
 const NOW = () => new Date('2026-08-21T09:00:00Z');
 
+// No source supplies growth_rate any more — rank-and-select computes it for
+// every row from the 7-day baseline. To get a candidate whose computed
+// growth_rate is exactly `growth`, pair today's row with one baseline row
+// (metric_value 100) the day before: (100*(1+growth) - 100) / 100 = growth.
+function withGrowth(overrides: Partial<CandidateTopic>, growth: number): CandidateTopic[] {
+  const today = candidate({ ...overrides, metric_value: 100 * (1 + growth) });
+  const baseline = candidate({
+    id: `${today.id}-h`,
+    source: today.source,
+    keyword: today.keyword,
+    metric_value: 100,
+    date: '2026-08-20',
+  });
+  return [today, baseline];
+}
+
 describe('rankAndSelect', () => {
-  it('keeps the growth_rate already provided by a source (e.g. Google Trends) unchanged', async () => {
+  it('computes growth_rate for Google Trends from its own baseline too, overwriting any stored value', async () => {
+    // Google Trends' RSS feed carries no growth figure (unlike the old
+    // scraper's trafficGrowthRate), so it's no longer exempt.
     const repo = new FakeCandidateTopicRepository();
-    repo.candidates.push(candidate({ id: '1', growth_rate: 2.5 }));
+    repo.candidates.push(
+      candidate({ id: '1', source: 'google_trends', keyword: 'g', metric_value: 500, growth_rate: 2.5 }),
+      candidate({ id: '2', source: 'google_trends', keyword: 'g', metric_value: 100, date: '2026-08-20' })
+    );
 
     await rankAndSelect({ repo, now: NOW });
 
-    expect(repo.candidates[0].growth_rate).toBe(2.5);
+    expect(repo.candidates[0].growth_rate).toBe(4);
   });
 
   it('computes growth_rate from the 7-day baseline average when missing', async () => {
@@ -42,7 +63,7 @@ describe('rankAndSelect', () => {
     expect(repo.candidates[0].growth_rate).toBe(2);
   });
 
-  it('recomputes growth_rate for non-Google-Trends sources every run, even if an earlier run that same day already set one', async () => {
+  it('recomputes growth_rate every run, even if an earlier run that same day already set one', async () => {
     // discovery-ingest.ts preserves growth_rate across same-day re-ingests (it's
     // omitted from the upsert payload once set), and metric_value keeps updating
     // on every re-ingest. If rank-and-select only recomputed growth_rate when it
@@ -65,9 +86,6 @@ describe('rankAndSelect', () => {
 
   it('assigns the sentinel growth_rate to a keyword with no history at all', async () => {
     const repo = new FakeCandidateTopicRepository();
-    // Non-Google-Trends source: growth_rate starts null and must be computed
-    // (Google Trends' own growth_rate, once set, is never touched — see the
-    // "keeps the growth_rate already provided by a source" test above).
     repo.candidates.push(candidate({ id: '1', source: 'youtube', keyword: 'topic mới', metric_value: 50 }));
 
     await rankAndSelect({ repo, now: NOW });
@@ -90,8 +108,8 @@ describe('rankAndSelect', () => {
   it('shortlists only the top N per source by growth_rate, and marks every row (across sources) matching a shortlisted keyword', async () => {
     const repo = new FakeCandidateTopicRepository();
     repo.candidates.push(
-      candidate({ id: '1', source: 'google_trends', keyword: 'a', growth_rate: 3 }),
-      candidate({ id: '2', source: 'google_trends', keyword: 'b', growth_rate: 1 }),
+      ...withGrowth({ id: '1', source: 'google_trends', keyword: 'a' }, 3),
+      ...withGrowth({ id: '2', source: 'google_trends', keyword: 'b' }, 1),
       // The sole youtube candidate: growth_rate starts null (gets computed —
       // sentinel 999, no history) and is trivially youtube's own top-1 either way.
       candidate({ id: '3', source: 'youtube', keyword: 'a' })
@@ -109,7 +127,7 @@ describe('rankAndSelect', () => {
     const repo = new FakeCandidateTopicRepository();
     repo.candidates.push(
       // Source A: keyword 'c' is the only candidate, so it's trivially A's top-N.
-      candidate({ id: '1', source: 'google_trends', keyword: 'c', growth_rate: 10 }),
+      candidate({ id: '1', source: 'google_trends', keyword: 'c' }),
       // Source B: keyword 'c' and 'd' both have baseline history (below), so their
       // growth_rate gets computed (youtube is never skipped) to 1 and 5
       // respectively — 'c' is outranked by 'd' and does NOT make B's own top-N.
@@ -136,12 +154,12 @@ describe('rankAndSelect', () => {
     // 10 candidates in one source, ranked 1st (highest growth_rate) through 10th.
     for (let i = 1; i <= 10; i++) {
       repo.candidates.push(
-        candidate({ id: String(i), source: 'google_trends', keyword: `kw${i}`, growth_rate: 11 - i })
+        ...withGrowth({ id: String(i), source: 'google_trends', keyword: `kw${i}` }, 11 - i)
       );
     }
     // An 11th, lowest-ranked candidate that should NOT make the default top-10.
     repo.candidates.push(
-      candidate({ id: '11', source: 'google_trends', keyword: 'kw11', growth_rate: 0 })
+      ...withGrowth({ id: '11', source: 'google_trends', keyword: 'kw11' }, 0)
     );
 
     const result = await rankAndSelect({ repo, now: NOW });
@@ -202,8 +220,8 @@ describe('rankAndSelect', () => {
     // shortlisted, but this run's fresh growth_rate ranking no longer picks it.
     const repo = new FakeCandidateTopicRepository();
     repo.candidates.push(
-      candidate({ id: 'stale', source: 'google_trends', keyword: 'stale', growth_rate: 1, is_shortlisted: true }),
-      candidate({ id: 'fresh', source: 'google_trends', keyword: 'fresh', growth_rate: 5, is_shortlisted: false })
+      ...withGrowth({ id: 'stale', source: 'google_trends', keyword: 'stale', is_shortlisted: true }, 1),
+      ...withGrowth({ id: 'fresh', source: 'google_trends', keyword: 'fresh', is_shortlisted: false }, 5)
     );
 
     await rankAndSelect({ repo, now: NOW }, { topPerSource: 1 });

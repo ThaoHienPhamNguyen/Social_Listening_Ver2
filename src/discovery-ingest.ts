@@ -113,7 +113,9 @@ export async function ingestDiscoverySource(
   // it that day. Supabase/PostgREST's upsert only touches the columns present
   // in the payload on conflict (leaves the rest of the row alone) — so
   // `growth_rate` is included only when the source supplies one directly
-  // (e.g. Google Trends, which is fresh every fetch and safe to overwrite),
+  // (none of the built-in sources do since Google Trends moved to its RSS
+  // feed on 2026-11-13, but a source that does is fresh every fetch and safe
+  // to overwrite),
   // and `is_shortlisted` is never included here at all, since only
   // rank-and-select is allowed to set it.
   //
