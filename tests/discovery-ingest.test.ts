@@ -324,6 +324,7 @@ describe('ingestAllDiscoverySources', () => {
       },
       getTodayCandidates: async () => [],
       getRecentMetrics: async () => [],
+      getRecentKeywords: async () => [],
       updateGrowthRate: async () => ({ error: null }),
       markShortlisted: async () => ({ error: null }),
       resetShortlisted: async () => ({ error: null }),

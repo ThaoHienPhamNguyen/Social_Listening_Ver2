@@ -17,6 +17,10 @@ export interface CandidateTopicRepository {
     sinceDate: string,
     beforeDate: string
   ): Promise<number[]>;
+  // Distinct keywords for a source in [sinceDate, beforeDate), highest
+  // metric_value first (capped at 5000) - used to keep canonical keyword
+  // names stable across runs.
+  getRecentKeywords(source: string, sinceDate: string, beforeDate: string): Promise<string[]>;
   updateGrowthRate(id: string, growthRate: number): Promise<{ error: string | null }>;
   markShortlisted(ids: string[]): Promise<{ error: string | null }>;
   // rank-and-select runs 3x/day; without this, is_shortlisted only ever gets
@@ -80,6 +84,19 @@ export class SupabaseCandidateTopicRepository implements CandidateTopicRepositor
       .lt('date', beforeDate);
     if (error) throw new Error(error.message);
     return (data ?? []).map((row) => row.metric_value as number);
+  }
+
+  async getRecentKeywords(source: string, sinceDate: string, beforeDate: string) {
+    const { data, error } = await this.client
+      .from('candidate_topics')
+      .select('keyword')
+      .eq('source', source)
+      .gte('date', sinceDate)
+      .lt('date', beforeDate)
+      .order('metric_value', { ascending: false })
+      .limit(5000);
+    if (error) throw new Error(error.message);
+    return [...new Set((data ?? []).map((row) => row.keyword as string))];
   }
 
   async updateGrowthRate(id: string, growthRate: number) {

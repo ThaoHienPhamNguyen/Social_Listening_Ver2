@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FakeCandidateTopicRepository } from './fakes/fake-candidate-topic-repository';
+import type { CandidateTopic } from '../src/types';
 
 describe('FakeCandidateTopicRepository', () => {
   it('adds a new candidate on upsert', async () => {
@@ -125,5 +126,20 @@ describe('FakeCandidateTopicRepository', () => {
     const { error } = await repo.updateSummary('1', 'Tóm tắt test.');
     expect(error).toBeNull();
     expect(repo.candidates[0].summary).toBe('Tóm tắt test.');
+  });
+  it('getRecentKeywords returns distinct keywords in range for that source only', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    const row = (id: string, source: CandidateTopic['source'], keyword: string, date: string, metric_value: number) =>
+      ({ id, source, keyword, date, metric_value, growth_rate: null, category_hint: [], is_shortlisted: false });
+    repo.candidates.push(
+      row('1', 'threads', 'a', '2026-08-15', 5),
+      row('2', 'threads', 'a', '2026-08-16', 7),
+      row('3', 'threads', 'b', '2026-08-17', 9),
+      row('4', 'threads', 'old', '2026-08-01', 1),
+      row('5', 'threads', 'today', '2026-08-21', 1),
+      row('6', 'youtube', 'other', '2026-08-17', 1)
+    );
+    const kws = await repo.getRecentKeywords('threads', '2026-08-14', '2026-08-21');
+    expect(kws).toEqual(['b', 'a']);
   });
 });

@@ -56,6 +56,17 @@ export class FakeCandidateTopicRepository implements CandidateTopicRepository {
       .map((c) => c.metric_value);
   }
 
+  async getRecentKeywords(source: string, sinceDate: string, beforeDate: string) {
+    return [
+      ...new Set(
+        this.candidates
+          .filter((c) => c.source === source && c.date >= sinceDate && c.date < beforeDate)
+          .sort((a, b) => b.metric_value - a.metric_value)
+          .map((c) => c.keyword)
+      ),
+    ];
+  }
+
   async updateGrowthRate(id: string, growthRate: number) {
     const c = this.candidates.find((x) => x.id === id);
     if (c) c.growth_rate = growthRate;
