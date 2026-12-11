@@ -19,4 +19,10 @@ describe('segment', () => {
     const toks = segment('quân a.p official', lx)[0].map((t) => t.text);
     expect(toks).toContain('a.p');
   });
+  it('prefers a clause-initial lexicon word over an entity run starting inside it', () => {
+    const toks = segment('Ngân Hàng Nhà Nước tăng lãi suất', lx)[0];
+    expect(toks.map((t) => t.text)).toEqual(['ngân hàng', 'nhà nước', 'tăng', 'lãi suất']);
+    expect(toks[1].isEntity).toBe(true);
+    expect(toks[0].isEntity).toBe(false);
+  });
 });

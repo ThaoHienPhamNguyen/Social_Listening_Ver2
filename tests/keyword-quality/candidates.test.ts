@@ -35,4 +35,10 @@ describe('generateCandidates', () => {
     const long = Array.from({ length: 400 }, (_, i) => `từ${i}`).join(' ');
     expect(generateCandidates(long, lx).length).toBeLessThanOrEqual(60);
   });
+  it('keeps multi-syllable words whose edge syllable is a stop word', () => {
+    const lx3 = buildLexicon(['kinh tế', 'chậm lại', 'ra mắt']);
+    const c = generateCandidates('Kinh tế chậm lại khi iPhone ra mắt', lx3);
+    expect(c).toContain('chậm lại');
+    expect(c).toContain('ra mắt');
+  });
 });

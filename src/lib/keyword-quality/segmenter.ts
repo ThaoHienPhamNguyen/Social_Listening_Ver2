@@ -57,6 +57,19 @@ function segmentClause(raw: string, lexicon: Lexicon): Token[] {
   }
 
   const maxLen = lexicon.maxWordSyllables;
+
+  // A lexicon word starting at the clause's first token takes precedence over an
+  // entity run beginning inside it (title-case "Ngân Hàng Nhà Nước").
+  for (let l = Math.min(maxLen, orig.length); l >= 2; l--) {
+    if (!lexicon.has(lower.slice(0, l).join(' '))) continue;
+    for (const [st, e] of [...entityEnd]) {
+      if (st > 0 && st < l) {
+        entityEnd.delete(st);
+        if (e > l) entityEnd.set(l, e);
+      }
+    }
+    break;
+  }
   let i = 0;
   while (i < orig.length) {
     const end = entityEnd.get(i);

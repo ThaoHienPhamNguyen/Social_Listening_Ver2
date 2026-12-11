@@ -3,17 +3,8 @@ import { MAX_CANDIDATE_WORDS, MAX_CANDIDATES_PER_TEXT } from './config';
 import type { Lexicon } from './lexicon';
 import { segment, type Token } from './segmenter';
 
-function firstSyllable(t: Token): string {
-  return t.text.split(' ')[0];
-}
-
-function lastSyllable(t: Token): string {
-  const parts = t.text.split(' ');
-  return parts[parts.length - 1];
-}
-
 function isValid(window: Token[]): boolean {
-  if (STOP_WORDS.has(firstSyllable(window[0])) || STOP_WORDS.has(lastSyllable(window[window.length - 1]))) {
+  if (STOP_WORDS.has(window[0].text) || STOP_WORDS.has(window[window.length - 1].text)) {
     return false;
   }
   const phrase = window.map((t) => t.text).join(' ');
