@@ -9,6 +9,9 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  # Apify jobs (deep-crawl, aggregate-engagement) paused 2026-12-11 while the
+  # Apify account has no credit — restore steps in
+  # docs/superpowers/specs/2026-12-11-pause-apify.md.
   discovery-ingest:
     runs-on: ubuntu-latest
     steps:
@@ -27,26 +30,8 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
-  deep-crawl:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run deep-crawl
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-
   rank-and-select:
-    needs: [discovery-ingest, deep-crawl]
+    needs: [discovery-ingest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -63,26 +48,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
-  aggregate-engagement:
-    needs: [deep-crawl]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run aggregate-engagement
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-
   summarize-topics:
-    needs: [rank-and-select, deep-crawl]
+    needs: [rank-and-select]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

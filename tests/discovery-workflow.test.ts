@@ -5,18 +5,23 @@ import { load } from 'js-yaml';
 describe('.github/workflows/discovery-ingestion.yml', () => {
   const doc = load(readFileSync('.github/workflows/discovery-ingestion.yml', 'utf8')) as any;
 
-  it('defines all five jobs', () => {
-    expect(Object.keys(doc.jobs)).toEqual([
-      'discovery-ingest',
-      'deep-crawl',
-      'rank-and-select',
-      'aggregate-engagement',
-      'summarize-topics',
-    ]);
+  // Apify (deep-crawl + its downstream aggregate-engagement) is paused while
+  // the Apify account has no credit — see
+  // docs/superpowers/specs/2026-12-11-pause-apify.md for how to restore it.
+  it('defines the three non-Apify jobs only', () => {
+    expect(Object.keys(doc.jobs)).toEqual(['discovery-ingest', 'rank-and-select', 'summarize-topics']);
   });
 
-  it('gates rank-and-select on both writer jobs via needs', () => {
-    expect(doc['jobs']['rank-and-select']['needs']).toEqual(['discovery-ingest', 'deep-crawl']);
+  it('does not pass APIFY_TOKEN to any job while Apify is paused', () => {
+    expect(JSON.stringify(doc.jobs)).not.toContain('APIFY_TOKEN');
+  });
+
+  it('gates rank-and-select on discovery-ingest via needs', () => {
+    expect(doc['jobs']['rank-and-select']['needs']).toEqual(['discovery-ingest']);
+  });
+
+  it('runs rank-and-select even if discovery-ingest failed, as long as it was not cancelled', () => {
+    expect(doc['jobs']['rank-and-select']['if']).toBe('${{ !cancelled() }}');
   });
 
   it('schedules 3 runs per day via cron, same cadence as RSS ingestion', () => {
@@ -30,39 +35,8 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     expect(step?.env?.OPENAI_API_KEY).toBe('${{ secrets.OPENAI_API_KEY }}');
   });
 
-  it('runs deep-crawl independently of other writer jobs (no needs)', () => {
-    expect(doc['jobs']['deep-crawl']['needs']).toBeUndefined();
-  });
-
-  it('deep-crawl has no conditional guard since it has no dependencies', () => {
-    expect(doc['jobs']['deep-crawl']['if']).toBeUndefined();
-  });
-
-  it('passes APIFY_TOKEN through to the deep-crawl job', () => {
-    const step = doc['jobs']['deep-crawl']['steps'].find((s: any) => s.run === 'npm run deep-crawl');
-    expect(step?.env?.APIFY_TOKEN).toBe('${{ secrets.APIFY_TOKEN }}');
-  });
-
-  it('passes OPENAI_API_KEY through to the deep-crawl job for LLM topic extraction', () => {
-    const step = doc['jobs']['deep-crawl']['steps'].find((s: any) => s.run === 'npm run deep-crawl');
-    expect(step?.env?.OPENAI_API_KEY).toBe('${{ secrets.OPENAI_API_KEY }}');
-  });
-
-  it('gates aggregate-engagement on deep-crawl via needs', () => {
-    expect(doc['jobs']['aggregate-engagement']['needs']).toEqual(['deep-crawl']);
-  });
-
-  it('runs aggregate-engagement even if an earlier job failed, as long as it was not cancelled', () => {
-    expect(doc['jobs']['aggregate-engagement']['if']).toBe('${{ !cancelled() }}');
-  });
-
-  it('does not require a new secret for aggregate-engagement beyond Supabase', () => {
-    const step = doc['jobs']['aggregate-engagement']['steps'].find((s: any) => s.run === 'npm run aggregate-engagement');
-    expect(Object.keys(step?.env ?? {})).toEqual(['SUPABASE_URL', 'SUPABASE_SERVICE_KEY']);
-  });
-
-  it('gates summarize-topics on rank-and-select and deep-crawl via needs', () => {
-    expect(doc['jobs']['summarize-topics']['needs']).toEqual(['rank-and-select', 'deep-crawl']);
+  it('gates summarize-topics on rank-and-select via needs', () => {
+    expect(doc['jobs']['summarize-topics']['needs']).toEqual(['rank-and-select']);
   });
 
   it('runs summarize-topics even if an earlier job failed, as long as it was not cancelled', () => {
