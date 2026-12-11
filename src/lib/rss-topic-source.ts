@@ -5,6 +5,7 @@ import type { TopicExtractor } from './topic-extractor';
 import type { TopicArticleDataRepository } from './topic-article-data-repository';
 import { aggregateRssKeywords } from './aggregate-rss-keywords';
 import { extractKeywords } from './keyword-extractor';
+import type { KeywordPipeline } from './keyword-quality/pipeline';
 
 // metric_value should reflect one day's frequency (per spec §4), not a
 // multi-day rolling count — the 7-day growth_rate baseline (rank-and-select.ts)
@@ -32,7 +33,8 @@ export class RssTopicSource implements DiscoverySource {
     private repo: Pick<ArticleRepository, 'getRecentTitles'>,
     private extractor?: TopicExtractor,
     private articleLinkRepo?: Pick<TopicArticleDataRepository, 'upsertLinks'>,
-    private now: () => Date = () => new Date()
+    private now: () => Date = () => new Date(),
+    private pipeline?: Pick<KeywordPipeline, 'run'>
   ) {}
 
   async fetchCandidates(): Promise<RawCandidate[]> {
@@ -41,11 +43,27 @@ export class RssTopicSource implements DiscoverySource {
     const linkRows: Partial<TopicArticleData>[] = [];
     const date = this.now().toISOString().slice(0, 10);
 
-    for (const batch of chunk(articles, CHUNK_SIZE)) {
+    let batches: { batch: typeof articles; topicsPerTitle?: string[][] }[];
+    if (this.pipeline) {
+      // Local keyword pipeline owns extraction (and its own AI/fallback tiers):
+      // one call for every title, no chunk loop, no extractor.
+      const result = await this.pipeline.run(
+        'rss',
+        articles.map((a) => a.title)
+      );
+      console.log(`RSS keyword pipeline tier: ${result.tier}`);
+      batches = [{ batch: articles, topicsPerTitle: result.topicsPerText }];
+    } else {
+      batches = chunk(articles, CHUNK_SIZE).map((batch) => ({ batch }));
+    }
+
+    for (const { batch, topicsPerTitle: preComputed } of batches) {
       const titles = batch.map((a) => a.title);
       let topicsPerTitle: string[][];
 
-      if (this.extractor) {
+      if (preComputed) {
+        topicsPerTitle = preComputed;
+      } else if (this.extractor) {
         try {
           topicsPerTitle = await this.extractor.extractTopics(titles);
         } catch (err) {

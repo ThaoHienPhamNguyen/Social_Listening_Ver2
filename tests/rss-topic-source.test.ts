@@ -217,3 +217,35 @@ describe('RssTopicSource', () => {
     expect(candidates.some((c) => c.keyword === 'giá vàng')).toBe(true);
   });
 });
+
+describe('RssTopicSource with keyword pipeline', () => {
+  it('calls pipeline.run once with every title and uses its topics for links and candidates', async () => {
+    const repo = new FakeArticleRepository();
+    repo.articles.push(makeArticle('1', 'Bài một'), makeArticle('2', 'Bài hai'));
+    const links = new FakeTopicArticleDataRepository();
+    const calls: { source: string; texts: string[] }[] = [];
+    const pipeline = {
+      run: async (source: string, texts: string[]) => {
+        calls.push({ source, texts });
+        return { topicsPerText: [['alpha', 'alpha', 'beta'], ['alpha']], tier: 'full' as const };
+      },
+    };
+    const extractor = new FakeTopicExtractor();
+    const source = new RssTopicSource(repo, extractor, links, undefined, pipeline);
+
+    const candidates = await source.fetchCandidates();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].source).toBe('rss');
+    expect(calls[0].texts).toEqual(['Bài một', 'Bài hai']);
+    const keys = links.links.map((r) => `${r.keyword}|${r.article_url}`).sort();
+    expect(keys).toEqual([
+      'alpha|https://example.com/1',
+      'alpha|https://example.com/2',
+      'beta|https://example.com/1',
+    ]);
+    expect(candidates.map((c) => c.keyword).sort()).toEqual(['alpha', 'beta']);
+    expect(candidates.find((c) => c.keyword === 'alpha')!.metric_value).toBe(2);
+  });
+});
+

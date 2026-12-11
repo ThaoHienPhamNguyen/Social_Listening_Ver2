@@ -12,6 +12,8 @@ import { OpenAiTopicExtractor, type TopicExtractor } from './lib/topic-extractor
 import type { DiscoverySource } from './lib/discovery-source';
 import type { CandidateClassifier } from './lib/candidate-classifier';
 import { ingestAllDiscoverySources } from './discovery-ingest';
+import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
+import { CANONICAL_LOOKBACK_DAYS } from './lib/keyword-quality/config';
 
 async function main() {
   const client = createClient(getRequiredEnv('SUPABASE_URL'), getRequiredEnv('SUPABASE_SERVICE_KEY'));
@@ -29,9 +31,30 @@ async function main() {
     console.error('OPENAI_API_KEY not set — skipping LLM classification and RSS topic extraction');
   }
 
+  // Local keyword pipeline (behind KEYWORD_PIPELINE=local). It owns AI extraction,
+  // so the old per-source extractor is not passed when it is enabled.
+  let keywordPipeline: KeywordPipeline | undefined;
+  if (isLocalPipelineEnabled()) {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+    keywordPipeline = new KeywordPipeline({
+      ai: openaiApiKey ? new OpenAiTopicExtractor(openaiApiKey) : undefined,
+      recentKeywords: (s) => {
+        const now = new Date();
+        return repo.getRecentKeywords(s, utcDay(new Date(now.getTime() - CANONICAL_LOOKBACK_DAYS * dayMs)), utcDay(now));
+      },
+    });
+  }
+
   const sources: DiscoverySource[] = [
     new GoogleTrendsSource(),
-    new RssTopicSource(articleRepo, rssTopicExtractor, articleLinkRepo),
+    new RssTopicSource(
+      articleRepo,
+      keywordPipeline ? undefined : rssTopicExtractor,
+      articleLinkRepo,
+      undefined,
+      keywordPipeline
+    ),
   ];
 
   const youtubeApiKey = process.env.YOUTUBE_API_KEY;
@@ -50,6 +73,11 @@ async function main() {
       hasErrors = true;
       r.errors.forEach((e) => console.error(`  - ${e}`));
     }
+  }
+
+  if (keywordPipeline && keywordPipeline.degradations.length > 0) {
+    console.error(`keyword pipeline tier issues: ${keywordPipeline.degradations.join('; ')}`);
+    hasErrors = true;
   }
 
   if (hasErrors) process.exitCode = 1;
