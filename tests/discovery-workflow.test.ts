@@ -47,4 +47,20 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     const step = doc['jobs']['summarize-topics']['steps'].find((s: any) => s.run === 'npm run summarize-topics');
     expect(step?.env?.OPENAI_API_KEY).toBe('${{ secrets.OPENAI_API_KEY }}');
   });
+
+  it('caches the Hugging Face model dir before running discover', () => {
+    const steps = doc.jobs['discovery-ingest'].steps;
+    const cacheIdx = steps.findIndex((s: any) => String(s.uses ?? '').startsWith('actions/cache@v4'));
+    const discoverIdx = steps.findIndex((s: any) => s.run === 'npm run discover');
+    expect(cacheIdx).toBeGreaterThan(-1);
+    expect(cacheIdx).toBeLessThan(discoverIdx);
+    expect(steps[cacheIdx].with.path).toBe('.cache/hf');
+    expect(steps[cacheIdx].with.key).toBe("hf-${{ hashFiles('src/lib/keyword-quality/config.ts') }}");
+  });
+
+  it('passes the KEYWORD_PIPELINE repository variable and HF_CACHE_DIR to discover', () => {
+    const step = doc.jobs['discovery-ingest'].steps.find((s: any) => s.run === 'npm run discover');
+    expect(step?.env?.KEYWORD_PIPELINE).toBe('${{ vars.KEYWORD_PIPELINE }}');
+    expect(step?.env?.HF_CACHE_DIR).toBe('.cache/hf');
+  });
 });

@@ -6,3 +6,4 @@ dist/
 .claude/worktrees/
 .superpowers/
 .cache/
+eval-output/

@@ -120,4 +120,17 @@ describe('FakeArticleRepository', () => {
       { title: 'Bài mới', categories: ['tai_chinh'], url: 'https://example.com/moi', snippet: 'Tóm tắt bài mới.' },
     ]);
   });
+
+  it('getTitlesForDate returns only articles created within that UTC day', async () => {
+    const repo = new FakeArticleRepository();
+    const base = { published_at: '', source_id: 's', categories: [], snippet: '', full_content: null, content_fetch_status: 'pending' as const, fetch_attempts: 0 };
+    repo.articles.push(
+      { ...base, id: '1', url: 'u1', title: 'Trước', created_at: '2026-10-27T23:59:59Z' },
+      { ...base, id: '2', url: 'u2', title: 'Đầu ngày', created_at: '2026-10-28T00:00:00Z' },
+      { ...base, id: '3', url: 'u3', title: 'Cuối ngày', created_at: '2026-10-28T23:59:59Z' },
+      { ...base, id: '4', url: 'u4', title: 'Sau', created_at: '2026-10-29T00:00:00Z' }
+    );
+    const titles = await repo.getTitlesForDate('2026-10-28');
+    expect(titles.map((t) => t.title)).toEqual(['Đầu ngày', 'Cuối ngày']);
+  });
 });

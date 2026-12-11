@@ -65,4 +65,16 @@ export class FakeArticleRepository implements ArticleRepository {
       .filter((a) => a.created_at && new Date(a.created_at).getTime() >= sinceMs)
       .map((a) => ({ title: a.title, categories: a.categories, url: a.url, snippet: a.snippet }));
   }
+
+  async getTitlesForDate(date: string) {
+    const startMs = new Date(`${date}T00:00:00.000Z`).getTime();
+    const endMs = startMs + 24 * 60 * 60 * 1000;
+    return this.articles
+      .filter((a) => {
+        if (!a.created_at) return false;
+        const t = new Date(a.created_at).getTime();
+        return t >= startMs && t < endMs;
+      })
+      .map((a) => ({ title: a.title, categories: a.categories, url: a.url, snippet: a.snippet }));
+  }
 }

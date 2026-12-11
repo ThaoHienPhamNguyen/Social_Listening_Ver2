@@ -24,6 +24,8 @@ export interface ArticleRepository {
   markDone(id: string, fullContent: string, attempts: number, categories: string[]): Promise<{ error: string | null }>;
   markRetryOrFailed(id: string, attempts: number, maxAttempts: number): Promise<{ error: string | null }>;
   getRecentTitles(days: number): Promise<RecentArticleTitle[]>;
+  /** Titles of articles created within the given UTC day (YYYY-MM-DD). */
+  getTitlesForDate(date: string): Promise<RecentArticleTitle[]>;
 }
 
 export class SupabaseArticleRepository implements ArticleRepository {
@@ -77,6 +79,25 @@ export class SupabaseArticleRepository implements ArticleRepository {
       .from('articles')
       .select('title, categories, url, snippet')
       .gte('created_at', since)
+      .order('created_at', { ascending: true })
+      .limit(5000);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => ({
+      title: row.title as string,
+      categories: (row.categories as string[] | null) ?? [],
+      url: row.url as string,
+      snippet: row.snippet as string,
+    }));
+  }
+
+  async getTitlesForDate(date: string) {
+    const start = new Date(`${date}T00:00:00.000Z`);
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const { data, error } = await this.client
+      .from('articles')
+      .select('title, categories, url, snippet')
+      .gte('created_at', start.toISOString())
+      .lt('created_at', end.toISOString())
       .order('created_at', { ascending: true })
       .limit(5000);
     if (error) throw new Error(error.message);
