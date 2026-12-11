@@ -101,3 +101,33 @@ describe('YouTubeTrendingSource', () => {
     expect(candidates.find((c) => c.keyword === 'lãi suất')).toBeDefined();
   });
 });
+
+describe('YouTubeTrendingSource with pipeline', () => {
+  it('runs the pipeline once over all videos and keeps seed categories', async () => {
+    stubMostPopularFetch([
+      { snippet: { title: 'Generic', tags: ['a', 'b'] }, statistics: { viewCount: '100' } },
+      { snippet: { title: 'NoTags' }, statistics: { viewCount: '10' } },
+    ]);
+    const searchClient: YouTubeSearchClient = {
+      searchByKeyword: async (keyword) => {
+        if (keyword === 'chứng khoán') throw new Error('boom');
+        return keyword === 'tài chính'
+          ? [{ snippet: { title: 'Seeded', tags: ['c'] }, statistics: { viewCount: '50' } }]
+          : [];
+      },
+    };
+    const run = vi.fn(async (_s: string, texts: string[]) => ({
+      topicsPerText: texts.map((t) => [t.toLowerCase()]),
+      tier: 'ai' as const,
+    }));
+    const source = new YouTubeTrendingSource('fake-key', searchClient, { run } as never);
+
+    const candidates = await source.fetchCandidates();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][0]).toBe('youtube');
+    expect(run.mock.calls[0][1]).toEqual(['Generic | a | b', 'NoTags', 'Seeded | c']);
+    expect(candidates.find((c) => c.keyword === 'generic | a | b')?.knownCategories ?? []).toHaveLength(0);
+    expect(candidates.find((c) => c.keyword === 'seeded | c')?.knownCategories).toEqual(['tai_chinh']);
+  });
+});

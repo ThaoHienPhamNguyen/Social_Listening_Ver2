@@ -12,14 +12,25 @@ export interface YouTubeVideoItem {
 // here bounds per-day row volume and write cost without affecting outcomes.
 const MAX_CANDIDATES = 200;
 
-export function aggregateYouTubeKeywords(videos: YouTubeVideoItem[]): RawCandidate[] {
+// When topicsPerVideo is given (parallel to videos), it replaces title
+// extraction and raw tags entirely.
+export function aggregateYouTubeKeywords(
+  videos: YouTubeVideoItem[],
+  topicsPerVideo?: string[][]
+): RawCandidate[] {
   const totals = new Map<string, number>();
 
-  for (const video of videos) {
+  for (let i = 0; i < videos.length; i++) {
+    const video = videos[i];
     const viewCount = Number(video.statistics?.viewCount ?? 0);
-    const titleKeywords = extractKeywords(video.snippet?.title ?? '');
-    const tags = (video.snippet?.tags ?? []).map((t) => t.toLowerCase().trim());
-    const keywords = new Set([...titleKeywords, ...tags]);
+    let keywords: Set<string>;
+    if (topicsPerVideo) {
+      keywords = new Set(topicsPerVideo[i] ?? []);
+    } else {
+      const titleKeywords = extractKeywords(video.snippet?.title ?? '');
+      const tags = (video.snippet?.tags ?? []).map((t) => t.toLowerCase().trim());
+      keywords = new Set([...titleKeywords, ...tags]);
+    }
 
     for (const keyword of keywords) {
       totals.set(keyword, (totals.get(keyword) ?? 0) + viewCount);

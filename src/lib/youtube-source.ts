@@ -4,6 +4,7 @@ import { aggregateYouTubeKeywords, type YouTubeVideoItem } from './aggregate-you
 import { capCandidates } from './cap-candidates';
 import { youtubeSeedKeywords } from '../../config/categories.config';
 import type { YouTubeSearchClient } from './youtube-search-client';
+import type { KeywordPipeline } from './keyword-quality/pipeline';
 
 const FETCH_TIMEOUT_MS = 15000;
 const MAX_MERGED_CANDIDATES = 200;
@@ -11,15 +12,60 @@ const MAX_MERGED_CANDIDATES = 200;
 export class YouTubeTrendingSource implements DiscoverySource {
   name = 'youtube' as const;
 
-  constructor(private apiKey: string, private searchClient: YouTubeSearchClient) {}
+  constructor(
+    private apiKey: string,
+    private searchClient: YouTubeSearchClient,
+    private pipeline?: Pick<KeywordPipeline, 'run'>
+  ) {}
 
   async fetchCandidates(): Promise<RawCandidate[]> {
-    const generic = await this.fetchMostPopular();
+    if (this.pipeline) return this.fetchCandidatesViaPipeline(this.pipeline);
+    const generic = aggregateYouTubeKeywords(await this.fetchMostPopularVideos());
     const seeded = await this.fetchSeeded();
     return mergeCandidates(generic, seeded);
   }
 
-  private async fetchMostPopular(): Promise<RawCandidate[]> {
+  // Fetch everything first, run the pipeline once over all videos, then slice
+  // the topics back per group so each group keeps its own 200-cap and the
+  // seeded groups keep their category.
+  private async fetchCandidatesViaPipeline(pipeline: Pick<KeywordPipeline, 'run'>): Promise<RawCandidate[]> {
+    const genericVideos = await this.fetchMostPopularVideos();
+    const groups: { category: Category; videos: YouTubeVideoItem[] }[] = [];
+    for (const [category, seeds] of Object.entries(youtubeSeedKeywords) as [Category, string[]][]) {
+      for (const seed of seeds) {
+        const items = await this.searchSeed(seed, category);
+        if (items) groups.push({ category, videos: items });
+      }
+    }
+    const allVideos = [...genericVideos, ...groups.flatMap((g) => g.videos)];
+    const { topicsPerText } = await pipeline.run('youtube', allVideos.map(videoText));
+
+    let offset = 0;
+    const take = (videos: YouTubeVideoItem[]) => {
+      const slice = topicsPerText.slice(offset, offset + videos.length);
+      offset += videos.length;
+      return slice;
+    };
+    const generic = aggregateYouTubeKeywords(genericVideos, take(genericVideos));
+    const seeded: RawCandidate[] = [];
+    for (const group of groups) {
+      for (const candidate of aggregateYouTubeKeywords(group.videos, take(group.videos))) {
+        seeded.push({ ...candidate, knownCategories: [group.category] });
+      }
+    }
+    return mergeCandidates(generic, seeded);
+  }
+
+  private async searchSeed(seed: string, category: Category): Promise<YouTubeVideoItem[] | null> {
+    try {
+      return await this.searchClient.searchByKeyword(seed);
+    } catch (err) {
+      console.error(`YouTube seed search failed for "${seed}" (${category}): ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  private async fetchMostPopularVideos(): Promise<YouTubeVideoItem[]> {
     const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=VN&maxResults=50&key=${this.apiKey}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -29,7 +75,7 @@ export class YouTubeTrendingSource implements DiscoverySource {
         throw new Error(`YouTube API request failed: ${response.status}`);
       }
       const body = (await response.json()) as { items?: YouTubeVideoItem[] };
-      return aggregateYouTubeKeywords(body.items ?? []);
+      return body.items ?? [];
     } finally {
       clearTimeout(timeout);
     }
@@ -43,13 +89,8 @@ export class YouTubeTrendingSource implements DiscoverySource {
     const results: RawCandidate[] = [];
     for (const [category, seeds] of Object.entries(youtubeSeedKeywords) as [Category, string[]][]) {
       for (const seed of seeds) {
-        let items: YouTubeVideoItem[];
-        try {
-          items = await this.searchClient.searchByKeyword(seed);
-        } catch (err) {
-          console.error(`YouTube seed search failed for "${seed}" (${category}): ${(err as Error).message}`);
-          continue;
-        }
+        const items = await this.searchSeed(seed, category);
+        if (!items) continue;
         const candidates = aggregateYouTubeKeywords(items);
         for (const candidate of candidates) {
           results.push({ ...candidate, knownCategories: [category] });
@@ -58,6 +99,12 @@ export class YouTubeTrendingSource implements DiscoverySource {
     }
     return results;
   }
+}
+
+function videoText(video: YouTubeVideoItem): string {
+  const title = video.snippet?.title ?? '';
+  const tags = video.snippet?.tags ?? [];
+  return tags.length > 0 ? `${title} | ${tags.join(' | ')}` : title;
 }
 
 // Exported for its own unit tests. Merges two RawCandidate lists (the

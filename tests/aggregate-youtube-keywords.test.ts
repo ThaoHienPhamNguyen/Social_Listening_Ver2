@@ -47,3 +47,18 @@ describe('aggregateYouTubeKeywords', () => {
     expect(result.length).toBeLessThanOrEqual(200);
   });
 });
+
+describe('aggregateYouTubeKeywords with topicsPerVideo', () => {
+  it('sums view counts per provided topic and ignores title and tags', () => {
+    const result = aggregateYouTubeKeywords(
+      [
+        { snippet: { title: 'Giá vàng hôm nay', tags: ['rawtag'] }, statistics: { viewCount: '1000' } },
+        { snippet: { title: 'Khác', tags: ['rawtag'] }, statistics: { viewCount: '500' } },
+      ],
+      [['giá vàng', 'giá vàng'], ['giá vàng', 'sjc']]
+    );
+    expect(result.find((r) => r.keyword === 'giá vàng')!.metric_value).toBe(1500);
+    expect(result.find((r) => r.keyword === 'sjc')!.metric_value).toBe(500);
+    expect(result.find((r) => r.keyword === 'rawtag')).toBeUndefined();
+  });
+});
