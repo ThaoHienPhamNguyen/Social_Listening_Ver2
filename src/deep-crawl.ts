@@ -6,12 +6,16 @@ import type { TopicSocialData, CandidateTopic, Category } from './types';
 import { THREADS_DISCOVERY_QUERIES } from './lib/threads-discovery-queries';
 import { aggregateThreadsKeywords } from './lib/aggregate-threads-keywords';
 import { extractKeywords } from './lib/keyword-extractor';
+import type { KeywordPipeline } from './lib/keyword-quality/pipeline';
 
 export interface DeepCrawlDeps {
   candidateRepo: Pick<CandidateTopicRepository, 'upsertCandidates'>;
   socialRepo: TopicSocialDataRepository;
   client: ThreadsSearchClient;
   extractor?: TopicExtractor;
+  // When set, owns topic extraction for every post (crawl all queries first,
+  // one run over all posts) and `extractor` is ignored.
+  pipeline?: Pick<KeywordPipeline, 'run'>;
   now?: () => Date;
 }
 
@@ -79,6 +83,80 @@ async function extractTopicsForPosts(
   return result;
 }
 
+// Pipeline mode: crawl every category/query first, run the keyword pipeline
+// ONCE over all posts, then write rows. Social rows are still upserted per
+// query (a post can appear under two queries; per-query batches keep each
+// upsert free of duplicate post_urls) and candidates per category.
+async function runWithPipeline(
+  deps: DeepCrawlDeps,
+  pipeline: Pick<KeywordPipeline, 'run'>,
+  categories: Category[],
+  date: string,
+  result: DeepCrawlResult
+): Promise<void> {
+  const crawled: { category: Category; query: string; posts: ThreadsPost[] }[] = [];
+
+  for (const category of categories) {
+    for (const query of THREADS_DISCOVERY_QUERIES[category]) {
+      result.queriesRun += 1;
+      try {
+        const posts = await deps.client.searchByKeyword(query);
+        const dedupedPosts = [...new Map(posts.map((p) => [p.post_url, p])).values()].filter(
+          (p) => p.text_content
+        );
+        crawled.push({ category, query, posts: dedupedPosts });
+      } catch (err) {
+        result.errors.push(`crawl failed for "${category}/${query}": ${(err as Error).message}`);
+      }
+    }
+  }
+
+  const texts = crawled.flatMap((c) => c.posts.map((p) => p.text_content.slice(0, MAX_EXTRACT_CHARS)));
+  const { topicsPerText } = texts.length > 0 ? await pipeline.run('threads', texts) : { topicsPerText: [] };
+
+  const postsByCategory = new Map<Category, (ThreadsPost & { topics: string[] })[]>();
+  let offset = 0;
+  for (const { category, query, posts } of crawled) {
+    const withTopics = posts.map((p, i) => ({ ...p, topics: topicsPerText[offset + i] ?? [] }));
+    offset += posts.length;
+
+    const socialRows: Partial<TopicSocialData>[] = [];
+    for (const p of withTopics) {
+      if (p.topics.length === 0) continue;
+      const { topics, ...postFields } = p;
+      socialRows.push({ ...postFields, keyword: topics[0], source: 'threads', date });
+    }
+    const { error: socialError, count: socialCount } = await deps.socialRepo.upsertPosts(socialRows);
+    if (socialError) {
+      result.errors.push(`post upsert failed for "${category}/${query}": ${socialError}`);
+    } else {
+      result.postsUpserted += socialCount;
+    }
+
+    postsByCategory.set(category, [...(postsByCategory.get(category) ?? []), ...withTopics]);
+  }
+
+  for (const category of categories) {
+    const candidates = aggregateThreadsKeywords(postsByCategory.get(category) ?? [], category);
+    const candidateRows: Partial<CandidateTopic>[] = candidates.map((c) => ({
+      source: 'threads',
+      keyword: c.keyword,
+      date,
+      metric_value: c.metric_value,
+      growth_rate: null,
+      category_hint: c.knownCategories ?? [category],
+    }));
+    const { error: candidateError, count: candidateCount } = await deps.candidateRepo.upsertCandidates(
+      candidateRows
+    );
+    if (candidateError) {
+      result.errors.push(`candidate upsert failed for "${category}": ${candidateError}`);
+    } else {
+      result.candidatesUpserted += candidateCount;
+    }
+  }
+}
+
 export async function runDeepCrawl(deps: DeepCrawlDeps): Promise<DeepCrawlResult> {
   const now = deps.now ?? (() => new Date());
   const date = now().toISOString().slice(0, 10);
@@ -99,6 +177,12 @@ export async function runDeepCrawl(deps: DeepCrawlDeps): Promise<DeepCrawlResult
   }
 
   const categories = Object.keys(THREADS_DISCOVERY_QUERIES) as Category[];
+
+  if (deps.pipeline) {
+    await runWithPipeline(deps, deps.pipeline, categories, date, result);
+    return result;
+  }
+
   for (const category of categories) {
     // Posts across every query in this category, accumulated before a
     // single candidate upsert — a topic appearing in more than one query's

@@ -215,3 +215,45 @@ describe('runDeepCrawlFacebook', () => {
     expect(result.postsUpserted).toBeGreaterThan(0);
   });
 });
+
+describe('runDeepCrawlFacebook with keyword pipeline', () => {
+  it('scrapes all seeds first, runs the pipeline once, and tags rows from it', async () => {
+    const candidateRepo = new FakeCandidateTopicRepository();
+    const socialRepo = new FakeFacebookPageDataRepository();
+    const groupsClient = new FakeClient();
+    const pagesClient = new FakeClient();
+    groupsClient.postsByUrl['https://facebook.com/groups/a'] = [post({ post_url: 'p1', text_content: 'text one' })];
+    pagesClient.postsByUrl['https://facebook.com/vtv24'] = [
+      post({ post_url: 'p2', text_content: 'text two', like_count: 5, comment_count: 0 }),
+      post({ post_url: 'p3', text_content: 'text three' }),
+    ];
+    const calls: { source: string; texts: string[]; scraped: number }[] = [];
+    const pipeline = {
+      run: async (source: string, texts: string[]) => {
+        calls.push({ source, texts, scraped: groupsClient.calls.length + pagesClient.calls.length });
+        return { topicsPerText: [['alpha'], ['beta', 'gamma'], []], tier: 'full' as const };
+      },
+    };
+
+    const result = await runDeepCrawlFacebook({
+      candidateRepo,
+      socialRepo,
+      groupsClient,
+      pagesClient,
+      seedGroups: SEED_GROUPS,
+      seedPages: SEED_PAGES,
+      pipeline,
+      now: NOW,
+    });
+
+    expect(calls).toEqual([{ source: 'facebook', texts: ['text one', 'text two', 'text three'], scraped: 2 }]);
+    expect(socialRepo.posts.map((p) => [p.post_url, p.keyword]).sort()).toEqual([
+      ['p1', 'alpha'],
+      ['p2', 'beta'],
+    ]);
+    expect(result.postsUpserted).toBe(2);
+    expect(candidateRepo.candidates.map((c) => c.keyword).sort()).toEqual(['alpha', 'beta', 'gamma']);
+    expect(candidateRepo.candidates.find((c) => c.keyword === 'beta')?.metric_value).toBe(5);
+    expect(result.errors).toEqual([]);
+  });
+});

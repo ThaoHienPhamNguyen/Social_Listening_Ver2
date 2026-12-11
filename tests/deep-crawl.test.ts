@@ -246,3 +246,50 @@ describe('runDeepCrawl', () => {
     expect(extractor.calls).toHaveLength(1);
   });
 });
+
+describe('runDeepCrawl with keyword pipeline', () => {
+  it('crawls everything first, runs the pipeline once, and tags rows with topics[0]', async () => {
+    const candidateRepo = new FakeCandidateTopicRepository();
+    const socialRepo = new FakeTopicSocialDataRepository();
+    const client = new FakeThreadsSearchClient();
+    client.postsByKeyword['chứng khoán'] = [post({ post_url: 'https://threads.net/p/a', text_content: 'a'.repeat(800) })];
+    client.postsByKeyword['showbiz'] = [post({ post_url: 'https://threads.net/p/b', text_content: 'phim mới' })];
+    const calls: { source: string; texts: string[]; crawledBefore: number }[] = [];
+    const pipeline = {
+      run: async (source: string, texts: string[]) => {
+        calls.push({ source, texts, crawledBefore: client.calls.length });
+        return { topicsPerText: texts.map((_, i) => [`kw${i}`, 'other']), tier: 'full' as const };
+      },
+    };
+
+    const result = await runDeepCrawl({ candidateRepo, socialRepo, client, pipeline, now: NOW });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].source).toBe('threads');
+    expect(calls[0].crawledBefore).toBe(6);
+    expect(calls[0].texts).toEqual(['a'.repeat(500), 'phim mới']);
+    expect(socialRepo.posts.map((p) => [p.post_url, p.keyword]).sort()).toEqual([
+      ['https://threads.net/p/a', 'kw0'],
+      ['https://threads.net/p/b', 'kw1'],
+    ]);
+    expect(result.postsUpserted).toBe(2);
+    const keywords = candidateRepo.candidates.map((c) => `${c.keyword}`).sort();
+    expect(keywords).toEqual(['kw0', 'kw1', 'other']);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('skips posts with no topics and keeps per-query crawl error handling', async () => {
+    const candidateRepo = new FakeCandidateTopicRepository();
+    const socialRepo = new FakeTopicSocialDataRepository();
+    const client = new FakeThreadsSearchClient();
+    client.errorForKeyword['ngân hàng'] = 'boom';
+    client.postsByKeyword['chứng khoán'] = [post({ post_url: 'https://threads.net/p/a' })];
+    const pipeline = { run: async (_s: string, texts: string[]) => ({ topicsPerText: texts.map(() => []), tier: 'full' as const }) };
+
+    const result = await runDeepCrawl({ candidateRepo, socialRepo, client, pipeline, now: NOW });
+
+    expect(result.queriesRun).toBe(6);
+    expect(result.errors).toEqual(['crawl failed for "tai_chinh/ngân hàng": boom']);
+    expect(socialRepo.posts).toEqual([]);
+  });
+});

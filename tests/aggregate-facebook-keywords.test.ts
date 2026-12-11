@@ -38,3 +38,16 @@ describe('aggregateFacebookKeywords', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('aggregateFacebookKeywords with topicsPerPost', () => {
+  it('uses the supplied topics instead of extracting', () => {
+    const posts = [
+      post({ text_content: 'giá vàng hôm nay', like_count: 4, comment_count: 1, share_count: 0 }),
+      post({ text_content: 'something else', like_count: 2, comment_count: 0, share_count: 0 }),
+    ];
+    const result = aggregateFacebookKeywords(posts, 'tai_chinh', [['x', 'y', 'x'], ['x']]);
+    expect(result.find((c) => c.keyword === 'x')?.metric_value).toBe(7);
+    expect(result.find((c) => c.keyword === 'y')?.metric_value).toBe(5);
+    expect(result.find((c) => c.keyword === 'giá vàng')).toBeUndefined();
+  });
+});

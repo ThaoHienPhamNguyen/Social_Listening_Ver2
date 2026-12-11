@@ -6,6 +6,7 @@ import { FACEBOOK_SEED_GROUPS, type FacebookSeedGroup } from './lib/facebook-see
 import { FACEBOOK_SEED_PAGES, type FacebookSeedPage } from './lib/facebook-seed-pages';
 import { aggregateFacebookKeywords } from './lib/aggregate-facebook-keywords';
 import { extractKeywords } from './lib/keyword-extractor';
+import type { KeywordPipeline } from './lib/keyword-quality/pipeline';
 
 export interface DeepCrawlFacebookDeps {
   socialRepo: FacebookPageDataRepository;
@@ -14,6 +15,9 @@ export interface DeepCrawlFacebookDeps {
   pagesClient: FacebookPageScrapeClient;
   seedGroups?: FacebookSeedGroup[];
   seedPages?: FacebookSeedPage[];
+  // When set, owns topic extraction: all seeds are scraped first, then one run
+  // over every post.
+  pipeline?: Pick<KeywordPipeline, 'run'>;
   now?: () => Date;
 }
 
@@ -62,6 +66,8 @@ export async function runDeepCrawlFacebook(deps: DeepCrawlFacebookDeps): Promise
   // more than one seed's posts gets its engagement SUMMED, not
   // overwritten by whichever seed's upsert happens to run last.
   const postsByCategory = new Map<Category, FacebookPost[]>();
+  const topicsByCategory = new Map<Category, string[][]>();
+  const scraped: { seed: Seed; posts: FacebookPost[] }[] = [];
 
   for (const seed of seeds) {
     try {
@@ -77,6 +83,11 @@ export async function runDeepCrawlFacebook(deps: DeepCrawlFacebookDeps): Promise
       // upsert statement and make Postgres reject the entire statement.
       // Drop posts with no text — nothing to extract keywords from.
       const dedupedPosts = [...new Map(posts.map((p) => [p.post_url, p])).values()].filter((p) => p.text_content);
+
+      if (deps.pipeline) {
+        scraped.push({ seed, posts: dedupedPosts });
+        continue;
+      }
 
       // One raw row per real post — see deep-crawl.ts's identical comment.
       const socialRows: Partial<FacebookPageData>[] = [];
@@ -102,8 +113,34 @@ export async function runDeepCrawlFacebook(deps: DeepCrawlFacebookDeps): Promise
     }
   }
 
+  if (deps.pipeline) {
+    const texts = scraped.flatMap((s) => s.posts.map((p) => p.text_content));
+    const { topicsPerText } = texts.length > 0 ? await deps.pipeline.run('facebook', texts) : { topicsPerText: [] };
+
+    let offset = 0;
+    for (const { seed, posts } of scraped) {
+      const topics = posts.map((_, i) => topicsPerText[offset + i] ?? []);
+      offset += posts.length;
+
+      const socialRows: Partial<FacebookPageData>[] = [];
+      posts.forEach((p, i) => {
+        if (topics[i].length === 0) return;
+        socialRows.push({ ...p, keyword: topics[i][0], page_url: seed.url, category: seed.category, date });
+      });
+      const { error: socialError, count: socialCount } = await deps.socialRepo.upsertPosts(socialRows);
+      if (socialError) {
+        result.errors.push(`post upsert failed for "${seed.url}": ${socialError}`);
+      } else {
+        result.postsUpserted += socialCount;
+      }
+
+      postsByCategory.set(seed.category, [...(postsByCategory.get(seed.category) ?? []), ...posts]);
+      topicsByCategory.set(seed.category, [...(topicsByCategory.get(seed.category) ?? []), ...topics]);
+    }
+  }
+
   for (const [category, posts] of postsByCategory) {
-    const candidates = aggregateFacebookKeywords(posts, category);
+    const candidates = aggregateFacebookKeywords(posts, category, topicsByCategory.get(category));
     const candidateRows: Partial<CandidateTopic>[] = candidates.map((c) => ({
       source: 'facebook',
       keyword: c.keyword,
