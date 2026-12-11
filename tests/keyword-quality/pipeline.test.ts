@@ -157,6 +157,35 @@ describe('KeywordPipeline', () => {
     expect(r.topicsPerText[2]).not.toContain('tràn');
   });
 
+  describe('canonical history hygiene', () => {
+    const lxg = buildLexicon(['giá vàng', 'tăng']);
+    const text = 'Giá vàng miếng tăng';
+    const vectors = (extra: Record<string, number[]>): Record<string, number[]> => {
+      const v: Record<string, number[]> = { [text]: deg(0), ...extra };
+      for (const c of generateCandidates(text, lxg)) v[c] ??= deg(80);
+      return v;
+    };
+
+    it('only reuses history names present in this run\'s candidate pool', async () => {
+      // 'hóa việt' (legacy fragment, not in today's pool) is the closest history match,
+      // but must never be chosen; 'giá vàng miếng' is in the pool and takes the group.
+      const e = new FakeEmbedder(vectors({ 'giá vàng': deg(5), 'giá vàng miếng': deg(7), 'hóa việt': deg(5) }));
+      const p = new KeywordPipeline({ lexicon: lxg, embedder: e, recentKeywords: async () => ['hóa việt', 'giá vàng miếng'] });
+      const r = await p.run('rss', [text]);
+      expect(r.tier).toBe('full');
+      expect(r.topicsPerText[0]).toEqual(['giá vàng miếng']);
+    });
+
+    it("keeps history names that this run's AI phrases returned", async () => {
+      const ai = new FakeTopicExtractor();
+      ai.topicsByText[text] = ['vàng miếng sjc'];
+      const e = new FakeEmbedder(vectors({ 'giá vàng': deg(5), 'vàng miếng sjc': deg(6) }));
+      const p = new KeywordPipeline({ lexicon: lxg, embedder: e, ai, recentKeywords: async () => ['vàng miếng sjc'] });
+      const r = await p.run('rss', [text]);
+      expect(r.topicsPerText[0]).toEqual(['vàng miếng sjc']);
+    });
+  });
+
   it('empty texts short-circuit', async () => {
     const e = new FakeEmbedder({});
     const p = new KeywordPipeline({

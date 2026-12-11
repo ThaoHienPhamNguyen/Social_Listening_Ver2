@@ -129,7 +129,11 @@ export class KeywordPipeline {
       } catch (e) {
         console.error(`${source}: recentKeywords lookup failed, canonicalizing without history: ${errMsg(e)}`);
       }
-      const topicsPerText = await canonicalize(selected, existing, embedder);
+      // History hygiene: only reuse stored names that are in this run's candidate
+      // pool (generated candidates + AI phrases), so legacy-regex fragments in
+      // history ("hóa việt") can never become a group's name.
+      const pool = new Set(merged.flat());
+      const topicsPerText = await canonicalize(selected, existing.filter((k) => pool.has(k)), embedder);
       return { topicsPerText, tier: 'full' };
     } catch (e) {
       const msg = `${source}: embedder unavailable, using dictionary-only keywords (${errMsg(e)})`;
