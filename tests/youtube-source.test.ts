@@ -2,6 +2,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { YouTubeTrendingSource, mergeCandidates } from '../src/lib/youtube-source';
 import type { YouTubeSearchClient } from '../src/lib/youtube-search-client';
 import type { RawCandidate } from '../src/types';
+import { quietConsole } from './fakes/quiet-console';
+
+quietConsole();
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -121,14 +124,10 @@ describe('YouTubeTrendingSource with pipeline', () => {
       tier: 'full' as const,
     }));
     const source = new YouTubeTrendingSource('fake-key', searchClient, { run });
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const candidates = await source.fetchCandidates();
 
-    expect(log).toHaveBeenCalledWith('YouTube keyword pipeline tier: full');
-    log.mockRestore();
-    err.mockRestore();
+    expect(console.log).toHaveBeenCalledWith('YouTube keyword pipeline tier: full');
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0][0]).toBe('youtube');
     expect(run.mock.calls[0][1]).toEqual(['Generic | a | b', 'NoTags', 'Seeded | c']);

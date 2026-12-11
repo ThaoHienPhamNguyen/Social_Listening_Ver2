@@ -1,10 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { runDeepCrawlFacebook } from '../src/deep-crawl-facebook';
 import { FakeCandidateTopicRepository } from './fakes/fake-candidate-topic-repository';
 import { FakeFacebookPageDataRepository } from './fakes/fake-facebook-page-data-repository';
 import type { FacebookPageScrapeClient, FacebookPost } from '../src/lib/apify-facebook-client';
 import type { FacebookSeedGroup } from '../src/lib/facebook-seed-groups';
 import type { FacebookSeedPage } from '../src/lib/facebook-seed-pages';
+import { quietConsole } from './fakes/quiet-console';
+
+quietConsole();
 
 function post(overrides: Partial<FacebookPost> = {}): FacebookPost {
   return {
@@ -258,7 +261,6 @@ describe('runDeepCrawlFacebook with keyword pipeline', () => {
   });
 
   it('truncates post text before the pipeline (same limit as Threads) and logs the tier', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const groupsClient = new FakeClient();
     groupsClient.postsByUrl['https://facebook.com/groups/a'] = [post({ post_url: 'p1', text_content: 'x'.repeat(2000) })];
     let seen: string[] = [];
@@ -279,7 +281,6 @@ describe('runDeepCrawlFacebook with keyword pipeline', () => {
       now: NOW,
     });
     expect(seen).toEqual(['x'.repeat(500)]);
-    expect(log).toHaveBeenCalledWith('Facebook keyword pipeline tier: dictionary-only');
-    log.mockRestore();
+    expect(console.log).toHaveBeenCalledWith('Facebook keyword pipeline tier: dictionary-only');
   });
 });

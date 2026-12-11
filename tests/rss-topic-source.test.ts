@@ -4,6 +4,9 @@ import { FakeArticleRepository } from './fakes/fake-article-repository';
 import { FakeTopicExtractor } from './fakes/fake-topic-extractor';
 import { FakeTopicArticleDataRepository } from './fakes/fake-topic-article-data-repository';
 import type { Article } from '../src/types';
+import { quietConsole } from './fakes/quiet-console';
+
+quietConsole();
 
 function makeArticle(id: string, title: string, categories: string[] = []): Article {
   return {

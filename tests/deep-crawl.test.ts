@@ -1,9 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { runDeepCrawl } from '../src/deep-crawl';
 import { FakeCandidateTopicRepository } from './fakes/fake-candidate-topic-repository';
 import { FakeTopicSocialDataRepository } from './fakes/fake-topic-social-data-repository';
 import { FakeTopicExtractor } from './fakes/fake-topic-extractor';
 import type { ThreadsSearchClient, ThreadsPost } from '../src/lib/apify-threads-client';
+import { quietConsole } from './fakes/quiet-console';
+
+quietConsole();
 
 function post(overrides: Partial<ThreadsPost> = {}): ThreadsPost {
   return {
@@ -294,7 +297,6 @@ describe('runDeepCrawl with keyword pipeline', () => {
   });
 
   it('logs the pipeline tier', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const client = new FakeThreadsSearchClient();
     client.postsByKeyword['chứng khoán'] = [post({ post_url: 'https://threads.net/p/a' })];
     const pipeline = { run: async (_s: string, texts: string[]) => ({ topicsPerText: texts.map(() => ['kw']), tier: 'legacy-regex' as const }) };
@@ -307,7 +309,6 @@ describe('runDeepCrawl with keyword pipeline', () => {
       now: NOW,
     });
 
-    expect(log).toHaveBeenCalledWith('Threads keyword pipeline tier: legacy-regex');
-    log.mockRestore();
+    expect(console.log).toHaveBeenCalledWith('Threads keyword pipeline tier: legacy-regex');
   });
 });
