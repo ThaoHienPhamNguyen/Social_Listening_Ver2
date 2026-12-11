@@ -38,7 +38,8 @@ export class YouTubeTrendingSource implements DiscoverySource {
       }
     }
     const allVideos = [...genericVideos, ...groups.flatMap((g) => g.videos)];
-    const { topicsPerText } = await pipeline.run('youtube', allVideos.map(videoText));
+    const { topicsPerText, tier } = await pipeline.run('youtube', allVideos.map(videoText));
+    console.log(`YouTube keyword pipeline tier: ${tier}`);
 
     let offset = 0;
     const take = (videos: YouTubeVideoItem[]) => {

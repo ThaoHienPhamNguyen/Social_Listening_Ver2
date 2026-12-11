@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runDeepCrawlFacebook } from '../src/deep-crawl-facebook';
 import { FakeCandidateTopicRepository } from './fakes/fake-candidate-topic-repository';
 import { FakeFacebookPageDataRepository } from './fakes/fake-facebook-page-data-repository';
@@ -255,5 +255,31 @@ describe('runDeepCrawlFacebook with keyword pipeline', () => {
     expect(candidateRepo.candidates.map((c) => c.keyword).sort()).toEqual(['alpha', 'beta', 'gamma']);
     expect(candidateRepo.candidates.find((c) => c.keyword === 'beta')?.metric_value).toBe(5);
     expect(result.errors).toEqual([]);
+  });
+
+  it('truncates post text before the pipeline (same limit as Threads) and logs the tier', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const groupsClient = new FakeClient();
+    groupsClient.postsByUrl['https://facebook.com/groups/a'] = [post({ post_url: 'p1', text_content: 'x'.repeat(2000) })];
+    let seen: string[] = [];
+    const pipeline = {
+      run: async (_s: string, texts: string[]) => {
+        seen = texts;
+        return { topicsPerText: [['alpha']], tier: 'dictionary-only' as const };
+      },
+    };
+    await runDeepCrawlFacebook({
+      candidateRepo: new FakeCandidateTopicRepository(),
+      socialRepo: new FakeFacebookPageDataRepository(),
+      groupsClient,
+      pagesClient: new FakeClient(),
+      seedGroups: SEED_GROUPS,
+      seedPages: SEED_PAGES,
+      pipeline,
+      now: NOW,
+    });
+    expect(seen).toEqual(['x'.repeat(500)]);
+    expect(log).toHaveBeenCalledWith('Facebook keyword pipeline tier: dictionary-only');
+    log.mockRestore();
   });
 });

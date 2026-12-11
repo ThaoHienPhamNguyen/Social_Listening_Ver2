@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runDeepCrawl } from '../src/deep-crawl';
 import { FakeCandidateTopicRepository } from './fakes/fake-candidate-topic-repository';
 import { FakeTopicSocialDataRepository } from './fakes/fake-topic-social-data-repository';
@@ -291,5 +291,23 @@ describe('runDeepCrawl with keyword pipeline', () => {
     expect(result.queriesRun).toBe(6);
     expect(result.errors).toEqual(['crawl failed for "tai_chinh/ngân hàng": boom']);
     expect(socialRepo.posts).toEqual([]);
+  });
+
+  it('logs the pipeline tier', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const client = new FakeThreadsSearchClient();
+    client.postsByKeyword['chứng khoán'] = [post({ post_url: 'https://threads.net/p/a' })];
+    const pipeline = { run: async (_s: string, texts: string[]) => ({ topicsPerText: texts.map(() => ['kw']), tier: 'legacy-regex' as const }) };
+
+    await runDeepCrawl({
+      candidateRepo: new FakeCandidateTopicRepository(),
+      socialRepo: new FakeTopicSocialDataRepository(),
+      client,
+      pipeline,
+      now: NOW,
+    });
+
+    expect(log).toHaveBeenCalledWith('Threads keyword pipeline tier: legacy-regex');
+    log.mockRestore();
   });
 });

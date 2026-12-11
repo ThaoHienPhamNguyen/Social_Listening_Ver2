@@ -118,12 +118,17 @@ describe('YouTubeTrendingSource with pipeline', () => {
     };
     const run = vi.fn(async (_s: string, texts: string[]) => ({
       topicsPerText: texts.map((t) => [t.toLowerCase()]),
-      tier: 'ai' as const,
+      tier: 'full' as const,
     }));
-    const source = new YouTubeTrendingSource('fake-key', searchClient, { run } as never);
+    const source = new YouTubeTrendingSource('fake-key', searchClient, { run });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const candidates = await source.fetchCandidates();
 
+    expect(log).toHaveBeenCalledWith('YouTube keyword pipeline tier: full');
+    log.mockRestore();
+    err.mockRestore();
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0][0]).toBe('youtube');
     expect(run.mock.calls[0][1]).toEqual(['Generic | a | b', 'NoTags', 'Seeded | c']);

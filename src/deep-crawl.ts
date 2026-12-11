@@ -33,7 +33,7 @@ export interface DeepCrawlResult {
 // sending the whole thing would blow the token budget of a 20-post batch.
 // The regex fallback (extractKeywords) always sees the full, untruncated
 // text — it's cheap regardless of length.
-const MAX_EXTRACT_CHARS = 500;
+export const MAX_EXTRACT_CHARS = 500;
 
 // Posts per LLM call — same precedent as rss-topic-source.ts's CHUNK_SIZE.
 const CHUNK_SIZE = 20;
@@ -112,7 +112,12 @@ async function runWithPipeline(
   }
 
   const texts = crawled.flatMap((c) => c.posts.map((p) => p.text_content.slice(0, MAX_EXTRACT_CHARS)));
-  const { topicsPerText } = texts.length > 0 ? await pipeline.run('threads', texts) : { topicsPerText: [] };
+  let topicsPerText: string[][] = [];
+  if (texts.length > 0) {
+    const run = await pipeline.run('threads', texts);
+    topicsPerText = run.topicsPerText;
+    console.log(`Threads keyword pipeline tier: ${run.tier}`);
+  }
 
   const postsByCategory = new Map<Category, (ThreadsPost & { topics: string[] })[]>();
   let offset = 0;

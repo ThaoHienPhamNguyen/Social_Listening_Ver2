@@ -7,6 +7,7 @@ import { FACEBOOK_SEED_PAGES, type FacebookSeedPage } from './lib/facebook-seed-
 import { aggregateFacebookKeywords } from './lib/aggregate-facebook-keywords';
 import { extractKeywords } from './lib/keyword-extractor';
 import type { KeywordPipeline } from './lib/keyword-quality/pipeline';
+import { MAX_EXTRACT_CHARS } from './deep-crawl';
 
 export interface DeepCrawlFacebookDeps {
   socialRepo: FacebookPageDataRepository;
@@ -114,8 +115,14 @@ export async function runDeepCrawlFacebook(deps: DeepCrawlFacebookDeps): Promise
   }
 
   if (deps.pipeline) {
-    const texts = scraped.flatMap((s) => s.posts.map((p) => p.text_content));
-    const { topicsPerText } = texts.length > 0 ? await deps.pipeline.run('facebook', texts) : { topicsPerText: [] };
+    // Same truncation as Threads (deep-crawl.ts): a post's topic is set early.
+    const texts = scraped.flatMap((s) => s.posts.map((p) => p.text_content.slice(0, MAX_EXTRACT_CHARS)));
+    let topicsPerText: string[][] = [];
+    if (texts.length > 0) {
+      const run = await deps.pipeline.run('facebook', texts);
+      topicsPerText = run.topicsPerText;
+      console.log(`Facebook keyword pipeline tier: ${run.tier}`);
+    }
 
     let offset = 0;
     for (const { seed, posts } of scraped) {
