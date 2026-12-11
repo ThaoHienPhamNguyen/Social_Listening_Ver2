@@ -20,4 +20,10 @@ describe('lexicon', () => {
     const lx = loadLexicon();
     for (const w of ['nhà đầu tư', 'tăng trưởng', 'tài chính', 'lãi suất']) expect(lx.has(w)).toBe(true);
   });
+  it('includes the project-authored news-compound supplement', () => {
+    const lx = loadLexicon();
+    for (const w of ['vinh danh', 'tạm giam', 'giá xăng', 'siêu bão', 'tiền điện tử', 'chuyển đổi số']) {
+      expect(lx.has(w)).toBe(true);
+    }
+  });
 });

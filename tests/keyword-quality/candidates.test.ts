@@ -35,6 +35,32 @@ describe('generateCandidates', () => {
     const long = Array.from({ length: 400 }, (_, i) => `từ${i}`).join(' ');
     expect(generateCandidates(long, lx).length).toBeLessThanOrEqual(60);
   });
+  describe('clause-tail filter', () => {
+    const lx4 = buildLexicon(['ngân hàng', 'giá vàng', 'lợi nhuận', 'khai mạc', 'quần thể', 'giảm', 'giá']);
+    it('rejects a candidate with an interior clause word', () => {
+      expect(generateCandidates('Quần thể Tràng An được vinh danh', lx4)).not.toContain('tràng an được vinh');
+      expect(generateCandidates('Giá iPhone giảm còn 139 triệu', lx4)).not.toContain('giảm còn 139');
+    });
+    it('rejects a candidate ending in a clause word', () => {
+      const c = generateCandidates('Lợi nhuận VIB đạt 5.000 tỷ', lx4);
+      expect(c).not.toContain('vib đạt');
+      expect(c).toContain('vib');
+    });
+    it('rejects a candidate ending in a bare number/date not preceded by an entity', () => {
+      const c = generateCandidates('Lãi ngân hàng ngày 12/11 tăng', lx4);
+      expect(c).not.toContain('ngân hàng ngày 12/11');
+      expect(c).not.toContain('ngân hàng ngày');
+      expect(c).toContain('ngân hàng');
+      expect(generateCandidates('Doanh thu tăng 15% quý ba', lx4)).not.toContain('tăng 15%');
+    });
+    it('keeps whole-word phrases and entity + number runs', () => {
+      expect(generateCandidates('Thị trường giá vàng miếng hôm nay', lx4)).toContain('giá vàng miếng');
+      expect(generateCandidates('Việt Nam đăng cai APEC 2027 tại Phú Quốc', lx4)).toContain('apec 2027');
+    });
+    it('keeps "goty 2026" mid-clause', () => {
+      expect(generateCandidates('Sự kiện GOTY 2026 khai mạc', lx4)).toContain('goty 2026');
+    });
+  });
   it('keeps multi-syllable words whose edge syllable is a stop word', () => {
     const lx3 = buildLexicon(['kinh tế', 'chậm lại', 'ra mắt']);
     const c = generateCandidates('Kinh tế chậm lại khi iPhone ra mắt', lx3);

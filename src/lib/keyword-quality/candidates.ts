@@ -3,18 +3,31 @@ import { MAX_CANDIDATE_WORDS, MAX_CANDIDATES_PER_TEXT } from './config';
 import type { Lexicon } from './lexicon';
 import { segment, type Token } from './segmenter';
 
+// Clause-tail filter: words that, inside or at the end of a multi-word
+// candidate, mark it as a clause fragment ("tràng an được vinh", "vib đạt",
+// "giảm còn 139") rather than a topic.
+const CLAUSE_INTERIOR_WORDS = new Set(['được', 'bị', 'là', 'đã', 'sẽ', 'còn', 'đạt']);
+const CLAUSE_TAIL_WORDS = new Set(['còn', 'đạt', 'ở', 'gần', 'ngày', 'sau', 'đến', 'được']);
+const BARE_NUMBER = /^\d+(?:[.,/]\d+)*%?$/;
+
+function isClauseFragment(window: Token[]): boolean {
+  if (window.length < 2) return false;
+  for (let i = 1; i < window.length - 1; i++) {
+    if (CLAUSE_INTERIOR_WORDS.has(window[i].text)) return true;
+  }
+  const last = window[window.length - 1].text;
+  if (CLAUSE_TAIL_WORDS.has(last)) return true;
+  // A trailing number/date belongs to the topic only after an entity ("apec 2027").
+  return BARE_NUMBER.test(last) && !window[window.length - 2].isEntity;
+}
+
 function isValid(window: Token[]): boolean {
   if (STOP_WORDS.has(window[0].text) || STOP_WORDS.has(window[window.length - 1].text)) {
     return false;
   }
   const phrase = window.map((t) => t.text).join(' ');
   if (GENERIC_PHRASES.has(phrase)) return false;
-  if (window.length === 1) {
-    const t = window[0];
-    const single = !t.text.includes(' ');
-    if (single && !t.isEntity && !/\d/.test(t.text) && STOP_WORDS.has(t.text)) return false;
-  }
-  return true;
+  return !isClauseFragment(window);
 }
 
 export function generateCandidates(text: string, lexicon: Lexicon): string[] {
