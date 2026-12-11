@@ -1,4 +1,4 @@
-const STOP_WORDS = new Set([
+export const STOP_WORDS = new Set([
   'là', 'và', 'của', 'có', 'cho', 'các', 'một', 'những', 'trong', 'này',
   'với', 'được', 'không', 'để', 'khi', 'đã', 'sẽ', 'về', 'từ', 'như',
   'tại', 'theo', 'sau', 'trên', 'đến', 'ra', 'vào', 'thì', 'lại', 'nên',
@@ -76,7 +76,7 @@ function isDroppable(word: string): boolean {
 // which serve a different purpose (tagging category, not judging
 // specificity). Hand-curated; add more here as they show up in production,
 // same maintenance model as categories.config.ts.
-const GENERIC_PHRASES = new Set(['kinh doanh', 'tài sản']);
+export const GENERIC_PHRASES = new Set(['kinh doanh', 'tài sản']);
 
 export function extractKeywords(text: string): string[] {
   const entityPhrases = extractEntityPhrases(text);
