@@ -68,10 +68,12 @@ export class KeywordPipeline {
     for (let i = 0; i < texts.length; i += size) {
       if (this.aiDisabled) break;
       try {
-        const res = await ai.extractTopics(texts.slice(i, i + size));
-        res.forEach((phrases, j) => {
-          out[i + j] = phrases ?? [];
-        });
+        const chunk = texts.slice(i, i + size);
+        const res = await ai.extractTopics(chunk);
+        // Clamp to the chunk: an over-long reply must not spill into the next texts.
+        for (let j = 0; j < Math.min(res.length, chunk.length); j++) {
+          if (Array.isArray(res[j])) out[i + j] = res[j];
+        }
       } catch (e) {
         this.aiDisabled = true;
         console.log(`::warning::AI topic extraction failed for ${source}; continuing without AI: ${errMsg(e)}`);
@@ -96,6 +98,25 @@ export class KeywordPipeline {
       return { topicsPerText: texts.map((t) => extractKeywords(t)), tier: 'legacy-regex' };
     }
 
+    // Spec anti-goal: run() must never reject. Anything unexpected past the
+    // lexicon step (including a failure inside the dictionary-only tier itself)
+    // drops to the legacy regex, recorded as a degradation.
+    try {
+      return await this.runLocal(source, texts, lexicon, candidates);
+    } catch (e) {
+      const msg = `${source}: local keyword pipeline failed, using legacy regex (${errMsg(e)})`;
+      this.degradations.push(msg);
+      console.error(msg);
+      return { topicsPerText: texts.map((t) => extractKeywords(t)), tier: 'legacy-regex' };
+    }
+  }
+
+  private async runLocal(
+    source: string,
+    texts: string[],
+    lexicon: Lexicon,
+    candidates: string[][],
+  ): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
     const aiTopics = await this.aiPhrases(source, texts);
     const merged = candidates.map((c, i) => [...new Set([...c, ...aiTopics[i]])]);
 

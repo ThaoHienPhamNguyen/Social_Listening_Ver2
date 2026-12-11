@@ -109,6 +109,54 @@ describe('KeywordPipeline', () => {
     expect(p.degradations).toHaveLength(1);
   });
 
+  it('never rejects: a failure that also breaks the dictionary-only tier falls back to legacy-regex', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let broken = false;
+    const flaky = {
+      has: (w: string) => {
+        if (broken) throw new Error('lexicon gone');
+        return lx.has(w);
+      },
+      maxWordSyllables: lx.maxWordSyllables,
+    };
+    const bad = {
+      embed: async (): Promise<Float32Array[]> => {
+        broken = true;
+        throw new Error('model down');
+      },
+    };
+    const texts = ['Bitcoin tăng mạnh hôm nay', 'Giá vàng giảm'];
+    const p = new KeywordPipeline({ lexicon: flaky, embedder: bad, recentKeywords: async () => [] });
+    const r = await p.run('threads', texts);
+    expect(r.tier).toBe('legacy-regex');
+    expect(r.topicsPerText).toEqual(texts.map((t) => extractKeywords(t)));
+    expect(p.degradations.some((d) => d.includes('threads') && d.includes('lexicon gone'))).toBe(true);
+  });
+
+  it('clamps AI results to their chunk and ignores non-array entries', async () => {
+    const texts = ['Nhà đầu tư lo lãi suất', 'Ngân hàng giảm lãi suất', 'Lãi suất tiếp tục giảm'];
+    const calls: string[][] = [];
+    const ai = {
+      extractTopics: async (chunk: string[]): Promise<string[][]> => {
+        calls.push(chunk);
+        // First chunk: a non-array entry and one entry too many; second chunk: nothing.
+        return calls.length === 1 ? ([['ai một'], 'chuỗi', ['tràn']] as unknown as string[][]) : [];
+      },
+    };
+    const v: Record<string, number[]> = { 'ai một': deg(1), 'tràn': deg(0), 'chuỗi': deg(0) };
+    for (const t of texts) {
+      v[t] = deg(0);
+      for (const c of generateCandidates(t, lx)) v[c] ??= deg(10);
+    }
+    const p = new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(v), ai, aiChunkSize: 2, recentKeywords: async () => [] });
+    const r = await p.run('rss', texts);
+    expect(r.tier).toBe('full');
+    expect(p.degradations).toEqual([]);
+    expect(r.topicsPerText[0]).toContain('ai một');
+    expect(r.topicsPerText[1]).not.toContain('chuỗi');
+    expect(r.topicsPerText[2]).not.toContain('tràn');
+  });
+
   it('empty texts short-circuit', async () => {
     const e = new FakeEmbedder({});
     const p = new KeywordPipeline({

@@ -13,7 +13,7 @@ import type { DiscoverySource } from './lib/discovery-source';
 import type { CandidateClassifier } from './lib/candidate-classifier';
 import { ingestAllDiscoverySources } from './discovery-ingest';
 import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
-import { CANONICAL_LOOKBACK_DAYS } from './lib/keyword-quality/config';
+import { recentKeywordsFrom } from './lib/keyword-quality/recent-keywords';
 
 async function main() {
   const client = createClient(getRequiredEnv('SUPABASE_URL'), getRequiredEnv('SUPABASE_SERVICE_KEY'));
@@ -32,18 +32,18 @@ async function main() {
   }
 
   // Local keyword pipeline (behind KEYWORD_PIPELINE=local). It owns AI extraction,
-  // so the old per-source extractor is not passed when it is enabled.
+  // so the old per-source extractor is not passed when it is enabled. Only RSS
+  // gets AI (it already used it); YouTube has its own AI-free instance so the
+  // pipeline adds no new paid API calls.
   let keywordPipeline: KeywordPipeline | undefined;
+  let youtubeKeywordPipeline: KeywordPipeline | undefined;
   if (isLocalPipelineEnabled()) {
-    const dayMs = 24 * 60 * 60 * 1000;
-    const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+    const recentKeywords = recentKeywordsFrom(repo);
     keywordPipeline = new KeywordPipeline({
       ai: openaiApiKey ? new OpenAiTopicExtractor(openaiApiKey) : undefined,
-      recentKeywords: (s) => {
-        const now = new Date();
-        return repo.getRecentKeywords(s, utcDay(new Date(now.getTime() - CANONICAL_LOOKBACK_DAYS * dayMs)), utcDay(now));
-      },
+      recentKeywords,
     });
+    youtubeKeywordPipeline = new KeywordPipeline({ recentKeywords });
   }
 
   const sources: DiscoverySource[] = [
@@ -59,7 +59,7 @@ async function main() {
 
   const youtubeApiKey = process.env.YOUTUBE_API_KEY;
   if (youtubeApiKey) {
-    sources.push(new YouTubeTrendingSource(youtubeApiKey, new RealYouTubeSearchClient(youtubeApiKey), keywordPipeline));
+    sources.push(new YouTubeTrendingSource(youtubeApiKey, new RealYouTubeSearchClient(youtubeApiKey), youtubeKeywordPipeline));
   } else {
     console.error('YOUTUBE_API_KEY not set — skipping YouTube source');
   }
@@ -75,8 +75,9 @@ async function main() {
     }
   }
 
-  if (keywordPipeline && keywordPipeline.degradations.length > 0) {
-    console.error(`keyword pipeline tier issues: ${keywordPipeline.degradations.join('; ')}`);
+  const degradations = [keywordPipeline, youtubeKeywordPipeline].flatMap((p) => p?.degradations ?? []);
+  if (degradations.length > 0) {
+    console.error(`keyword pipeline tier issues: ${degradations.join('; ')}`);
     hasErrors = true;
   }
 

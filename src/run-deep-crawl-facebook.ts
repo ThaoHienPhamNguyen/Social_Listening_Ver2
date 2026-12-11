@@ -5,9 +5,8 @@ import { SupabaseCandidateTopicRepository } from './lib/candidate-topic-reposito
 import { ApifyFacebookPageScrapeClient } from './lib/apify-facebook-client';
 import { ApifyFacebookGroupsScrapeClient } from './lib/apify-facebook-groups-client';
 import { runDeepCrawlFacebook } from './deep-crawl-facebook';
-import { OpenAiTopicExtractor } from './lib/topic-extractor';
 import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
-import { CANONICAL_LOOKBACK_DAYS } from './lib/keyword-quality/config';
+import { recentKeywordsFrom } from './lib/keyword-quality/recent-keywords';
 
 async function main() {
   const client = createClient(getRequiredEnv('SUPABASE_URL'), getRequiredEnv('SUPABASE_SERVICE_KEY'));
@@ -17,18 +16,11 @@ async function main() {
   const groupsClient = new ApifyFacebookGroupsScrapeClient(apifyToken);
   const pagesClient = new ApifyFacebookPageScrapeClient(apifyToken);
 
-  // Local keyword pipeline (behind KEYWORD_PIPELINE=local); it owns AI extraction.
+  // Local keyword pipeline (behind KEYWORD_PIPELINE=local). No AI: Facebook never
+  // called OpenAI before, and the pipeline must not add paid API calls.
   let keywordPipeline: KeywordPipeline | undefined;
   if (isLocalPipelineEnabled()) {
-    const dayMs = 24 * 60 * 60 * 1000;
-    const utcDay = (d: Date) => d.toISOString().slice(0, 10);
-    keywordPipeline = new KeywordPipeline({
-      ai: process.env.OPENAI_API_KEY ? new OpenAiTopicExtractor(process.env.OPENAI_API_KEY) : undefined,
-      recentKeywords: (s) => {
-        const now = new Date();
-        return candidateRepo.getRecentKeywords(s, utcDay(new Date(now.getTime() - CANONICAL_LOOKBACK_DAYS * dayMs)), utcDay(now));
-      },
-    });
+    keywordPipeline = new KeywordPipeline({ recentKeywords: recentKeywordsFrom(candidateRepo) });
   }
 
   const result = await runDeepCrawlFacebook({ socialRepo, candidateRepo, groupsClient, pagesClient, pipeline: keywordPipeline });

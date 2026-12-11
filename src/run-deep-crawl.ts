@@ -6,7 +6,7 @@ import { ApifyThreadsSearchClient } from './lib/apify-threads-client';
 import { OpenAiTopicExtractor, type TopicExtractor } from './lib/topic-extractor';
 import { runDeepCrawl } from './deep-crawl';
 import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
-import { CANONICAL_LOOKBACK_DAYS } from './lib/keyword-quality/config';
+import { recentKeywordsFrom } from './lib/keyword-quality/recent-keywords';
 
 async function main() {
   const client = createClient(getRequiredEnv('SUPABASE_URL'), getRequiredEnv('SUPABASE_SERVICE_KEY'));
@@ -25,14 +25,9 @@ async function main() {
   // Local keyword pipeline (behind KEYWORD_PIPELINE=local); it owns AI extraction.
   let keywordPipeline: KeywordPipeline | undefined;
   if (isLocalPipelineEnabled()) {
-    const dayMs = 24 * 60 * 60 * 1000;
-    const utcDay = (d: Date) => d.toISOString().slice(0, 10);
     keywordPipeline = new KeywordPipeline({
       ai: process.env.OPENAI_API_KEY ? new OpenAiTopicExtractor(process.env.OPENAI_API_KEY) : undefined,
-      recentKeywords: (s) => {
-        const now = new Date();
-        return candidateRepo.getRecentKeywords(s, utcDay(new Date(now.getTime() - CANONICAL_LOOKBACK_DAYS * dayMs)), utcDay(now));
-      },
+      recentKeywords: recentKeywordsFrom(candidateRepo),
     });
   }
 
