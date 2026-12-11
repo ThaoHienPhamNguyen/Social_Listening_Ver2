@@ -48,14 +48,21 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     expect(step?.env?.OPENAI_API_KEY).toBe('${{ secrets.OPENAI_API_KEY }}');
   });
 
-  it('caches the Hugging Face model dir before running discover', () => {
+  it('restores the Hugging Face model cache before discover and saves it after, even on a red run', () => {
     const steps = doc.jobs['discovery-ingest'].steps;
-    const cacheIdx = steps.findIndex((s: any) => String(s.uses ?? '').startsWith('actions/cache@v4'));
+    const restoreIdx = steps.findIndex((s: any) => s.uses === 'actions/cache/restore@v4');
     const discoverIdx = steps.findIndex((s: any) => s.run === 'npm run discover');
-    expect(cacheIdx).toBeGreaterThan(-1);
-    expect(cacheIdx).toBeLessThan(discoverIdx);
-    expect(steps[cacheIdx].with.path).toBe('.cache/hf');
-    expect(steps[cacheIdx].with.key).toBe("hf-${{ hashFiles('src/lib/keyword-quality/config.ts') }}");
+    const saveIdx = steps.findIndex((s: any) => s.uses === 'actions/cache/save@v4');
+    expect(steps.some((s: any) => s.uses === 'actions/cache@v4')).toBe(false);
+    expect(restoreIdx).toBeGreaterThan(-1);
+    expect(restoreIdx).toBeLessThan(discoverIdx);
+    expect(saveIdx).toBeGreaterThan(discoverIdx);
+    for (const idx of [restoreIdx, saveIdx]) {
+      expect(steps[idx].with.path).toBe('.cache/hf');
+      // Keyed on the model id, so threshold edits in config.ts do not bust the cache.
+      expect(steps[idx].with.key).toBe('hf-Xenova-multilingual-e5-small-q8');
+    }
+    expect(steps[saveIdx].if).toBe("always() && hashFiles('.cache/hf/**') != ''");
   });
 
   it('passes the KEYWORD_PIPELINE repository variable and HF_CACHE_DIR to discover', () => {

@@ -23,10 +23,13 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - uses: actions/cache@v4
+      # Model cache keyed on the model id (not config.ts), restored before
+      # discover and saved after it even when discover fails, so a red run
+      # does not force a re-download next time.
+      - uses: actions/cache/restore@v4
         with:
           path: .cache/hf
-          key: hf-${{ hashFiles('src/lib/keyword-quality/config.ts') }}
+          key: hf-Xenova-multilingual-e5-small-q8
       - run: npm run discover
         env:
           KEYWORD_PIPELINE: ${{ vars.KEYWORD_PIPELINE }}
@@ -35,6 +38,11 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('.cache/hf/**') != ''
+        with:
+          path: .cache/hf
+          key: hf-Xenova-multilingual-e5-small-q8
 
   rank-and-select:
     needs: [discovery-ingest]

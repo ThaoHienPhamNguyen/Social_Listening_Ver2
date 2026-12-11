@@ -25,6 +25,8 @@
 3. Hoàn tác các thay đổi trong `tests/discovery-workflow.test.ts` (xem commit tạm dừng này trong `git log`).
 4. Kiểm tra `APIFY_TOKEN` trong GitHub Secrets còn hợp lệ.
 
+Khi biến repository `KEYWORD_PIPELINE` là `local`, keyword Threads đi qua pipeline local (`src/lib/keyword-quality/`), nên job `deep-crawl` dưới đây đã có sẵn biến đó, `HF_CACHE_DIR` và hai bước restore/save cache mô hình giống job `discovery-ingest`. Facebook (`npm run deep-crawl-facebook`, chạy tay) dùng cùng biến này.
+
 ```yaml
   deep-crawl:
     runs-on: ubuntu-latest
@@ -37,12 +39,23 @@
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/hf
+          key: hf-Xenova-multilingual-e5-small-q8
       - run: npm run deep-crawl
         env:
+          KEYWORD_PIPELINE: ${{ vars.KEYWORD_PIPELINE }}
+          HF_CACHE_DIR: .cache/hf
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('.cache/hf/**') != ''
+        with:
+          path: .cache/hf
+          key: hf-Xenova-multilingual-e5-small-q8
 
   aggregate-engagement:
     needs: [deep-crawl]
