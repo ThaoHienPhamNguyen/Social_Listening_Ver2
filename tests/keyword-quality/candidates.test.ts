@@ -24,6 +24,21 @@ describe('generateCandidates', () => {
     expect(c).not.toContain('3 phải 6 đừng quân a.p official mv');
     expect(c.length).toBeGreaterThan(0);
   });
+  // Real production case (2026-12-11, YouTube): a Title Case tag became one
+  // 15-word "entity" keyword.
+  it('does not treat a Title Case clause as one entity', () => {
+    const c = generateCandidates(
+      'LK Bolero | Tuyệt Phẩm Bolero Siêu Ngọt Ngào Làm Cả Xóm Phê Nhạc Vàng Trữ Tình Mới Đét 2026 Cực Êm Tai',
+      lx
+    );
+    expect(c.every((p) => p.split(' ').length <= 6)).toBe(true);
+    expect(c.length).toBeGreaterThan(0);
+  });
+  it('still detects a capitalized name inside a sentence-case clause', () => {
+    expect(generateCandidates('Cổ phiếu Ngân Hàng Sacombank giảm mạnh hôm nay', lx)).toContain('ngân hàng sacombank');
+    // ~60% capitalized because Vietnamese names are multi-syllable, but still sentence case.
+    expect(generateCandidates('Thủ tướng Phạm Minh Chính làm việc tại Hà Nội', lx)).toContain('phạm minh chính');
+  });
   it('handles undiacritized and English text without crashing', () => {
     expect(generateCandidates('3 phai 6 dung official mv', lx).length).toBeGreaterThan(0);
     expect(generateCandidates('blox fruits sea 4 update', lx)).toContain('blox fruits');

@@ -33,12 +33,31 @@ function isMostlyUpper(tokens: string[]): boolean {
   return lettered.filter(isFullyUpper).length / lettered.length >= ALL_CAPS_RATIO;
 }
 
+// Title Case clauses (common in YouTube titles and tags: "Tuyệt Phẩm Bolero
+// Siêu Ngọt Ngào ...") carry no proper-noun signal either — every word is
+// capitalized, so the whole clause would otherwise become one giant entity
+// token. Judged by how FEW lowercase words remain, not by the share of
+// capitalized ones: Vietnamese names are multi-syllable, so an ordinary
+// sentence-case headline ("Thủ tướng Phạm Minh Chính làm việc tại Hà Nội")
+// can easily be 60% capitalized while still being full of lowercase words.
+// Only applied from TITLE_CASE_MIN_TOKENS up, so a short clause that is just a
+// name ("Quân A.P", "Godzilla x Kong") keeps its entity run.
+const TITLE_CASE_MIN_TOKENS = 4;
+const TITLE_CASE_MAX_LOWER_RATIO = 0.15;
+
+function isTitleCase(tokens: string[]): boolean {
+  const lettered = tokens.filter((t) => /\p{L}/u.test(t));
+  if (lettered.length < TITLE_CASE_MIN_TOKENS) return false;
+  const lower = lettered.filter((t) => !isCapitalized(t)).length;
+  return lower / lettered.length <= TITLE_CASE_MAX_LOWER_RATIO;
+}
+
 function segmentClause(raw: string, lexicon: Lexicon): Token[] {
   const orig = raw.split(/\s+/).map(cleanToken).filter(Boolean);
   const out: Token[] = [];
   if (orig.length === 0) return out;
   const lower = orig.map((t) => t.normalize('NFC').toLowerCase());
-  const detectEntities = !isMostlyUpper(orig);
+  const detectEntities = !isMostlyUpper(orig) && !isTitleCase(orig);
 
   // Mark entity runs (a clause's first word never starts a run; digits may continue one).
   const entityEnd = new Map<number, number>(); // start index -> exclusive end
