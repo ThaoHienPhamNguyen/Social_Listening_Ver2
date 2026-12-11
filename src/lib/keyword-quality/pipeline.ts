@@ -1,0 +1,120 @@
+import type { TopicExtractor } from '../topic-extractor.js';
+import { extractKeywords } from '../keyword-extractor.js';
+import { loadLexicon, type Lexicon } from './lexicon.js';
+import { segment } from './segmenter.js';
+import { generateCandidates } from './candidates.js';
+import { TransformersEmbedder, type Embedder } from './embedder.js';
+import { selectKeywords } from './select.js';
+import { canonicalize } from './canonicalize.js';
+import { MAX_TOPICS_PER_TEXT } from './config.js';
+
+export type PipelineTier = 'full' | 'dictionary-only' | 'legacy-regex';
+
+export interface KeywordPipelineDeps {
+  lexicon?: Lexicon | (() => Lexicon);
+  embedder?: Embedder;
+  ai?: TopicExtractor;
+  recentKeywords?: (source: string) => Promise<string[]>;
+  aiChunkSize?: number;
+}
+
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export function isLocalPipelineEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.KEYWORD_PIPELINE === 'local';
+}
+
+function rankDictionaryOnly(texts: string[], candidatesPerText: string[][], lexicon: Lexicon): string[][] {
+  return texts.map((text, i) => {
+    const entities = new Set(
+      segment(text, lexicon)
+        .flat()
+        .filter((t) => t.isEntity)
+        .map((t) => t.text.toLowerCase()),
+    );
+    const words = (c: string) => c.split(/\s+/).length;
+    return candidatesPerText[i]
+      .map((c, idx) => ({ c, idx }))
+      .sort(
+        (a, b) =>
+          Number(entities.has(b.c)) - Number(entities.has(a.c)) ||
+          Number(/\d/.test(b.c)) - Number(/\d/.test(a.c)) ||
+          words(b.c) - words(a.c) ||
+          a.idx - b.idx,
+      )
+      .slice(0, MAX_TOPICS_PER_TEXT)
+      .map((x) => x.c);
+  });
+}
+
+export class KeywordPipeline {
+  readonly degradations: string[] = [];
+  private embedder?: Embedder;
+  private aiDisabled = false;
+
+  constructor(private readonly deps: KeywordPipelineDeps = {}) {
+    this.embedder = deps.embedder;
+  }
+
+  private getEmbedder(): Embedder {
+    return (this.embedder ??= new TransformersEmbedder());
+  }
+
+  private async aiPhrases(source: string, texts: string[]): Promise<string[][]> {
+    const out: string[][] = texts.map(() => []);
+    const ai = this.deps.ai;
+    if (!ai) return out;
+    const size = this.deps.aiChunkSize ?? 20;
+    for (let i = 0; i < texts.length; i += size) {
+      if (this.aiDisabled) break;
+      try {
+        const res = await ai.extractTopics(texts.slice(i, i + size));
+        res.forEach((phrases, j) => {
+          out[i + j] = phrases ?? [];
+        });
+      } catch (e) {
+        this.aiDisabled = true;
+        console.log(`::warning::AI topic extraction failed for ${source}; continuing without AI: ${errMsg(e)}`);
+      }
+    }
+    return out;
+  }
+
+  async run(source: string, texts: string[]): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
+    if (texts.length === 0) return { topicsPerText: [], tier: 'full' };
+
+    let lexicon: Lexicon;
+    let candidates: string[][];
+    try {
+      const lx = this.deps.lexicon;
+      lexicon = typeof lx === 'function' ? lx() : (lx ?? loadLexicon());
+      candidates = texts.map((t) => generateCandidates(t, lexicon));
+    } catch (e) {
+      const msg = `${source}: lexicon unavailable, using legacy regex (${errMsg(e)})`;
+      this.degradations.push(msg);
+      console.error(msg);
+      return { topicsPerText: texts.map((t) => extractKeywords(t)), tier: 'legacy-regex' };
+    }
+
+    const aiTopics = await this.aiPhrases(source, texts);
+    const merged = candidates.map((c, i) => [...new Set([...c, ...aiTopics[i]])]);
+
+    try {
+      const embedder = this.getEmbedder();
+      const selected = await selectKeywords(texts, merged, embedder);
+      let existing: string[] = [];
+      try {
+        existing = (await this.deps.recentKeywords?.(source)) ?? [];
+      } catch (e) {
+        console.error(`${source}: recentKeywords lookup failed, canonicalizing without history: ${errMsg(e)}`);
+      }
+      const topicsPerText = await canonicalize(selected, existing, embedder);
+      return { topicsPerText, tier: 'full' };
+    } catch (e) {
+      const msg = `${source}: embedder unavailable, using dictionary-only keywords (${errMsg(e)})`;
+      this.degradations.push(msg);
+      console.error(msg);
+      return { topicsPerText: rankDictionaryOnly(texts, candidates, lexicon), tier: 'dictionary-only' };
+    }
+  }
+}

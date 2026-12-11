@@ -1,0 +1,132 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { buildLexicon } from '../../src/lib/keyword-quality/lexicon';
+import { generateCandidates } from '../../src/lib/keyword-quality/candidates';
+import { KeywordPipeline, isLocalPipelineEnabled } from '../../src/lib/keyword-quality/pipeline';
+import { extractKeywords } from '../../src/lib/keyword-extractor';
+import { MAX_TOPICS_PER_TEXT } from '../../src/lib/keyword-quality/config';
+import { FakeEmbedder } from '../fakes/fake-embedder';
+import { FakeTopicExtractor } from '../fakes/fake-topic-extractor';
+
+const lx = buildLexicon(['nhà đầu tư', 'tăng trưởng', 'tài chính', 'lãi suất', 'giảm', 'ngân hàng', 'tiếp tục']);
+const deg = (d: number): number[] => [Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)];
+
+const T = 'Nhà đầu tư lo lãi suất ngân hàng giảm';
+
+function vectorsFor(texts: string[], extra: Record<string, number[]> = {}): Record<string, number[]> {
+  const v: Record<string, number[]> = { ...extra };
+  for (const t of texts) {
+    v[t] = deg(0);
+    for (const c of generateCandidates(t, lx)) v[c] ??= deg(10);
+  }
+  return v;
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('KeywordPipeline', () => {
+  it('full tier outputs only whole-word phrases', async () => {
+    const p = new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(vectorsFor([T])), recentKeywords: async () => [] });
+    const r = await p.run('rss', [T]);
+    expect(r.tier).toBe('full');
+    expect(r.topicsPerText[0].length).toBeGreaterThan(0);
+    for (const k of r.topicsPerText[0]) expect(generateCandidates(T, lx)).toContain(k);
+    expect(r.topicsPerText[0]).not.toContain('nhà đầu');
+    expect(p.degradations).toEqual([]);
+  });
+
+  it('AI phrases are subject to minScore', async () => {
+    const ai = new FakeTopicExtractor();
+    ai.topicsByText[T] = ['ai tốt', 'ai xấu'];
+    const e = new FakeEmbedder(vectorsFor([T], { 'ai tốt': deg(5), 'ai xấu': deg(85) }));
+    const p = new KeywordPipeline({ lexicon: lx, embedder: e, ai, recentKeywords: async () => [] });
+    const r = await p.run('rss', [T]);
+    expect(r.topicsPerText[0]).toContain('ai tốt');
+    expect(r.topicsPerText[0]).not.toContain('ai xấu');
+  });
+
+  it('AI failure trips the circuit breaker, per instance, without degrading', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const ai = new FakeTopicExtractor();
+    ai.shouldThrow = true;
+    const texts = Array.from({ length: 5 }, () => T);
+    const p = new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(vectorsFor([T])), ai, aiChunkSize: 2, recentKeywords: async () => [] });
+    const r = await p.run('rss', texts);
+    expect(ai.calls).toHaveLength(1);
+    await p.run('rss', texts);
+    expect(ai.calls).toHaveLength(1);
+    expect(r.tier).toBe('full');
+    expect(p.degradations).toEqual([]);
+    const warns = log.mock.calls.filter((c) => String(c[0]).startsWith('::warning::'));
+    expect(warns).toHaveLength(1);
+  });
+
+  it('recentKeywords failure is not a degradation', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = new KeywordPipeline({
+      lexicon: lx,
+      embedder: new FakeEmbedder(vectorsFor([T])),
+      recentKeywords: async () => {
+        throw new Error('db down');
+      },
+    });
+    const r = await p.run('rss', [T]);
+    expect(r.tier).toBe('full');
+    expect(p.degradations).toEqual([]);
+    expect(err).toHaveBeenCalled();
+  });
+
+  it('embedder failure degrades to dictionary-only with entity/multi-word preference', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = {
+      embed: async (): Promise<Float32Array[]> => {
+        throw new Error('model down');
+      },
+    };
+    const text = 'iPhone 15 Pro Max ra mắt, nhà đầu tư lo lãi suất ngân hàng giảm';
+    const p = new KeywordPipeline({ lexicon: lx, embedder: bad, recentKeywords: async () => [] });
+    const r = await p.run('youtube', [text]);
+    expect(r.tier).toBe('dictionary-only');
+    const cands = generateCandidates(text, lx);
+    expect(r.topicsPerText[0]).toHaveLength(MAX_TOPICS_PER_TEXT);
+    for (const k of r.topicsPerText[0]) expect(cands).toContain(k);
+    expect(r.topicsPerText[0].some((k) => /\d/.test(k))).toBe(true);
+    expect(p.degradations).toHaveLength(1);
+    expect(p.degradations[0]).toContain('youtube');
+    expect(err).toHaveBeenCalled();
+  });
+
+  it('lexicon failure degrades to legacy-regex', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = new KeywordPipeline({
+      lexicon: () => {
+        throw new Error('no file');
+      },
+    });
+    const texts = ['Bitcoin tăng mạnh hôm nay', 'Giá vàng giảm'];
+    const r = await p.run('rss', texts);
+    expect(r.tier).toBe('legacy-regex');
+    expect(r.topicsPerText).toEqual(texts.map((t) => extractKeywords(t)));
+    expect(p.degradations).toHaveLength(1);
+  });
+
+  it('empty texts short-circuit', async () => {
+    const e = new FakeEmbedder({});
+    const p = new KeywordPipeline({
+      lexicon: () => {
+        throw new Error('x');
+      },
+      embedder: e,
+    });
+    expect(await p.run('rss', [])).toEqual({ topicsPerText: [], tier: 'full' });
+    expect(e.calls).toHaveLength(0);
+  });
+});
+
+describe('isLocalPipelineEnabled', () => {
+  it('is true only for exactly "local"', () => {
+    expect(isLocalPipelineEnabled({ KEYWORD_PIPELINE: 'local' })).toBe(true);
+    expect(isLocalPipelineEnabled({ KEYWORD_PIPELINE: 'LOCAL' })).toBe(false);
+    expect(isLocalPipelineEnabled({ KEYWORD_PIPELINE: '1' })).toBe(false);
+    expect(isLocalPipelineEnabled({})).toBe(false);
+  });
+});
