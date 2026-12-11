@@ -19,10 +19,10 @@ const TAIL_WORDS = new Set([...STOP_WORDS, 'được', 'ở', 'còn', 'đạt', 
 /** Clause-tail heuristic: phrase ends in a digit or a function word (truncated / clause-like). */
 function endsInTail(keyword: string): boolean {
   const last = norm(keyword).split(' ').pop() ?? '';
-  return /d$/.test(last) || TAIL_WORDS.has(last);
+  return /\d$/.test(last) || TAIL_WORDS.has(last);
 }
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-const cell = (s: string) => s.replace(/\|/g, '\|');
+const cell = (s: string) => s.replace(/\|/g, '\\|');
 
 function topByArticleCount(perTitle: string[][], n: number): { keyword: string; count: number }[] {
   const counts = new Map<string, number>();
