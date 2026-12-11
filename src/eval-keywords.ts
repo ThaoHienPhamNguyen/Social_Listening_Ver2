@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getRequiredEnv } from './lib/env';
 import { SupabaseArticleRepository } from './lib/article-repository';
-import { extractKeywords } from './lib/keyword-extractor';
+import { extractKeywords, STOP_WORDS } from './lib/keyword-extractor';
 import { KeywordPipeline } from './lib/keyword-quality/pipeline';
 import { loadLexicon, type Lexicon } from './lib/keyword-quality/lexicon';
 import { segment } from './lib/keyword-quality/segmenter';
@@ -15,6 +15,12 @@ const SAMPLE_SIZE = 30;
 const TOP_N = 20;
 const OUT_DIR = 'eval-output';
 
+const TAIL_WORDS = new Set([...STOP_WORDS, 'được', 'ở', 'còn', 'đạt', 'sau', 'gần', 'đến', 'ngày']);
+/** Clause-tail heuristic: phrase ends in a digit or a function word (truncated / clause-like). */
+function endsInTail(keyword: string): boolean {
+  const last = norm(keyword).split(' ').pop() ?? '';
+  return /d$/.test(last) || TAIL_WORDS.has(last);
+}
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 const cell = (s: string) => s.replace(/\|/g, '\|');
 
@@ -110,8 +116,8 @@ async function evalDate(date: string, repo: SupabaseArticleRepository, client: S
   const wallMs = Date.now() - t0;
 
   // Deterministic sample: evenly spaced titles.
-  const step = Math.max(1, Math.floor(titles.length / SAMPLE_SIZE));
-  const sample = Array.from({ length: Math.min(SAMPLE_SIZE, titles.length) }, (_, i) => i * step);
+  const n = Math.min(SAMPLE_SIZE, titles.length);
+  const sample = Array.from({ length: n }, (_, i) => Math.floor((i * titles.length) / n));
 
   const topLegacy = topByArticleCount(legacy, TOP_N);
   const topNew = topByArticleCount(fresh, TOP_N);
@@ -133,10 +139,11 @@ async function evalDate(date: string, repo: SupabaseArticleRepository, client: S
     lines.push(`| ${i + 1} | ${l ? cell(l.keyword) : ''} | ${l?.count ?? ''} | ${n ? cell(n.keyword) : ''} | ${n?.count ?? ''} |`);
   }
   lines.push('', '## (c) Metrics', '', '| Metric | Legacy | New |', '|---|---|---|');
-  lines.push(`| Fragment rate in top ${TOP_N} | ${fragLegacy.rate} | ${fragNew.rate} |`);
+  lines.push(`| Boundary-alignment heuristic, top ${TOP_N} (not a quality score) | ${fragLegacy.rate} | ${fragNew.rate} |`);
+  lines.push(`| Phrases ending in a digit or function word, top ${TOP_N} | ${topLegacy.filter((k) => endsInTail(k.keyword)).length}/${topLegacy.length} | ${topNew.filter((k) => endsInTail(k.keyword)).length}/${topNew.length} |`);
   lines.push(`| Distinct keywords | ${distinct(legacy)} | ${distinct(fresh)} |`);
   lines.push(`| Wall time | n/a | ${(wallMs / 1000).toFixed(1)}s |`);
-  lines.push('', `Legacy fragments: ${fragLegacy.fragments.join(', ') || '—'}`, '', `New fragments: ${fragNew.fragments.join(', ') || '—'}`, '');
+  lines.push('', '_Caveat: the boundary-alignment heuristic only checks that a keyword starts/ends on lexicon token boundaries in its source titles. It does not detect truncated or clause-like phrases (e.g. "lợi nhuận sau 9"), and can misflag valid ones. Read the clause-tail row and the top-20 table instead._', '', `Boundary misalignments, legacy: ${fragLegacy.fragments.join(', ') || '—'}`, '', `Boundary misalignments, new: ${fragNew.fragments.join(', ') || '—'}`, '');
 
   mkdirSync(OUT_DIR, { recursive: true });
   const file = `${OUT_DIR}/keywords-${date}.md`;
