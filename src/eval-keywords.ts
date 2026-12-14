@@ -145,6 +145,18 @@ async function evalDate(date: string, repo: SupabaseArticleRepository, client: S
   lines.push(`| Wall time | n/a | ${(wallMs / 1000).toFixed(1)}s |`);
   lines.push('', '_Caveat: the boundary-alignment heuristic only checks that a keyword starts/ends on lexicon token boundaries in its source titles. It does not detect truncated or clause-like phrases (e.g. "lợi nhuận sau 9"), and can misflag valid ones. Read the clause-tail row and the top-20 table instead._', '', `Boundary misalignments, legacy: ${fragLegacy.fragments.join(', ') || '—'}`, '', `Boundary misalignments, new: ${fragNew.fragments.join(', ') || '—'}`, '');
 
+  lines.push('## (d) Event groups', '');
+  const eventGroups = (pipeline.lastEventGroups?.groups ?? [])
+    .filter((g) => g.members.length >= 3)
+    .sort((a, b) => b.members.length - a.members.length)
+    .slice(0, 25);
+  if (eventGroups.length === 0) lines.push('_No groups with 3+ members._', '');
+  for (const g of eventGroups) {
+    lines.push(`### ${g.label} (${g.members.length} articles)`, '');
+    for (const m of g.members.slice(0, 8)) lines.push(`- ${titles[m]}`);
+    lines.push('');
+  }
+
   mkdirSync(OUT_DIR, { recursive: true });
   const file = `${OUT_DIR}/keywords-${date}.md`;
   writeFileSync(file, lines.join('\n'));

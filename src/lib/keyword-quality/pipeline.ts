@@ -6,6 +6,7 @@ import { generateCandidates } from './candidates.js';
 import { TransformersEmbedder, type Embedder } from './embedder.js';
 import { selectKeywords } from './select.js';
 import { canonicalize } from './canonicalize.js';
+import { groupEvents, type EventGroup } from './group-events.js';
 import { MAX_TOPICS_PER_TEXT } from './config.js';
 
 export type PipelineTier = 'full' | 'dictionary-only' | 'legacy-regex';
@@ -49,6 +50,8 @@ function rankDictionaryOnly(texts: string[], candidatesPerText: string[][], lexi
 
 export class KeywordPipeline {
   readonly degradations: string[] = [];
+  /** Event groups of the last run(); null unless that run used the full tier. */
+  lastEventGroups: { source: string; groups: EventGroup[] } | null = null;
   private embedder?: Embedder;
   private aiDisabled = false;
 
@@ -83,6 +86,7 @@ export class KeywordPipeline {
   }
 
   async run(source: string, texts: string[]): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
+    this.lastEventGroups = null;
     if (texts.length === 0) return { topicsPerText: [], tier: 'full' };
 
     let lexicon: Lexicon;
@@ -123,6 +127,10 @@ export class KeywordPipeline {
     try {
       const embedder = this.getEmbedder();
       const selected = await selectKeywords(texts, merged, embedder);
+      const isNameLike = (k: string, members: number[]): boolean =>
+        /\d/.test(k) ||
+        members.some((m) => segment(texts[m], lexicon).some((clause) => clause.some((t) => t.isEntity && t.text === k)));
+      const grouped = await groupEvents(texts, selected, embedder, { isNameLike });
       let existing: string[] = [];
       try {
         existing = (await this.deps.recentKeywords?.(source)) ?? [];
@@ -133,7 +141,8 @@ export class KeywordPipeline {
       // pool (generated candidates + AI phrases), so legacy-regex fragments in
       // history ("hóa việt") can never become a group's name.
       const pool = new Set(merged.flat());
-      const topicsPerText = await canonicalize(selected, existing.filter((k) => pool.has(k)), embedder);
+      const topicsPerText = await canonicalize(grouped.topicsPerText, existing.filter((k) => pool.has(k)), embedder);
+      this.lastEventGroups = { source, groups: grouped.groups };
       return { topicsPerText, tier: 'full' };
     } catch (e) {
       const msg = `${source}: embedder unavailable, using dictionary-only keywords (${errMsg(e)})`;

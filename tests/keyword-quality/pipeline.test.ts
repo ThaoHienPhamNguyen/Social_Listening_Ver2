@@ -95,6 +95,31 @@ describe('KeywordPipeline', () => {
     expect(err).toHaveBeenCalled();
   });
 
+  it('collapses an event to one keyword in the full tier', async () => {
+    const texts = [T, `${T} hôm nay`, `${T} tuần này`];
+    const v = vectorsFor(texts);
+    const p = new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(v), recentKeywords: async () => [] });
+    const r = await p.run('rss', texts);
+    expect(r.tier).toBe('full');
+    expect(p.lastEventGroups?.source).toBe('rss');
+    expect(p.lastEventGroups?.groups).toHaveLength(1);
+    const label = p.lastEventGroups!.groups[0].label;
+    expect(r.topicsPerText).toEqual([[label], [label], [label]]);
+  });
+
+  it('dictionary-only tier does not group', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = {
+      embed: async (): Promise<Float32Array[]> => {
+        throw new Error('model down');
+      },
+    };
+    const p = new KeywordPipeline({ lexicon: lx, embedder: bad, recentKeywords: async () => [] });
+    const r = await p.run('rss', [T, T]);
+    expect(r.tier).toBe('dictionary-only');
+    expect(p.lastEventGroups).toBeNull();
+  });
+
   it('lexicon failure degrades to legacy-regex', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const p = new KeywordPipeline({
