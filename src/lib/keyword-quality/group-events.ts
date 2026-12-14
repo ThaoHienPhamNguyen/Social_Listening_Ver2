@@ -1,4 +1,4 @@
-import { EVENT_THRESHOLD } from './config.js';
+import { ANCHOR_EXTRA_THRESHOLD, EVENT_THRESHOLD } from './config.js';
 import { cosine, type Embedder } from './embedder.js';
 
 export interface EventGroup {
@@ -24,6 +24,7 @@ export async function groupEvents(
   opts: GroupEventsOptions = {},
 ): Promise<{ topicsPerText: string[][]; groups: EventGroup[] }> {
   const threshold = opts.threshold ?? EVENT_THRESHOLD;
+  const anchorThreshold = threshold + ANCHOR_EXTRA_THRESHOLD;
   const isNameLike = opts.isNameLike ?? ((k: string) => /\d/.test(k));
 
   const withTopics = topicsPerText.filter((t) => t.length > 0).length;
@@ -31,7 +32,9 @@ export async function groupEvents(
 
   const vectors = await embedder.embed(texts);
   const sets = topicsPerText.map((t) => new Set(t));
-  const anchors = opts.anchorsPerText?.map((a) => new Set(a));
+  // Misaligned anchors would link the wrong texts; ignore them entirely.
+  const anchors =
+    opts.anchorsPerText?.length === texts.length ? opts.anchorsPerText.map((a) => new Set(a)) : undefined;
 
   const parent = texts.map((_, i) => i);
   const find = (x: number): number => {
@@ -53,8 +56,18 @@ export async function groupEvents(
           break;
         }
       }
-      if (!shares && anchors) shares = [...anchors[i]].some((a) => anchors[j].has(a));
-      if (shares && cosine(vectors[i], vectors[j]) >= threshold) {
+      let anchored = false;
+      if (!shares && anchors) {
+        for (const a of anchors[i]) {
+          if (anchors[j].has(a)) {
+            anchored = true;
+            break;
+          }
+        }
+      }
+      if (!shares && !anchored) continue;
+      // An anchor-only link (no shared keyword) needs a higher similarity.
+      if (cosine(vectors[i], vectors[j]) >= (shares ? threshold : anchorThreshold)) {
         parent[find(i)] = find(j);
       }
     }

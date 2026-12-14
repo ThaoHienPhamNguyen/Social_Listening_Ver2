@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupEvents } from '../../src/lib/keyword-quality/group-events.js';
 import { FakeEmbedder } from '../fakes/fake-embedder.js';
+import { ANCHOR_EXTRA_THRESHOLD, EVENT_THRESHOLD } from '../../src/lib/keyword-quality/config.js';
 
 const A = [1, 0, 0];
 const A2 = [1, 0.05, 0];
@@ -92,6 +93,28 @@ describe('groupEvents', () => {
   it('does not link on a shared anchor when below threshold', async () => {
     const r = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: B }), {
       anchorsPerText: [['tăng duy tân'], ['tăng duy tân']],
+    });
+    expect(r.groups).toEqual([]);
+  });
+
+  // Formulaic headlines naming the same leader are different events; an
+  // anchor-only link needs more similarity than a keyword link.
+  it('requires a higher similarity for an anchor-only link', async () => {
+    const at = (cos: number) => [cos, Math.sqrt(1 - cos * cos), 0];
+    const between = EVENT_THRESHOLD + ANCHOR_EXTRA_THRESHOLD / 2;
+    const above = EVENT_THRESHOLD + ANCHOR_EXTRA_THRESHOLD + 0.005;
+    const anchorsPerText = [['phạm minh chính'], ['phạm minh chính']];
+    const low = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: at(between) }), { anchorsPerText });
+    expect(low.groups).toEqual([]);
+    const kw = await groupEvents(['t0', 't1'], [['x'], ['x']], new FakeEmbedder({ t0: A, t1: at(between) }), { anchorsPerText });
+    expect(kw.groups).toHaveLength(1);
+    const high = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: at(above) }), { anchorsPerText });
+    expect(high.groups).toHaveLength(1);
+  });
+
+  it('ignores anchors whose length does not match the texts', async () => {
+    const r = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: A }), {
+      anchorsPerText: [['tăng duy tân']],
     });
     expect(r.groups).toEqual([]);
   });
