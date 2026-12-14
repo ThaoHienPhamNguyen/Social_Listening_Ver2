@@ -59,7 +59,7 @@ async function main() {
 
   const youtubeApiKey = process.env.YOUTUBE_API_KEY;
   if (youtubeApiKey) {
-    sources.push(new YouTubeTrendingSource(youtubeApiKey, new RealYouTubeSearchClient(youtubeApiKey), youtubeKeywordPipeline));
+    sources.push(new YouTubeTrendingSource(new RealYouTubeSearchClient(youtubeApiKey), youtubeKeywordPipeline));
   } else {
     console.error('YOUTUBE_API_KEY not set — skipping YouTube source');
   }

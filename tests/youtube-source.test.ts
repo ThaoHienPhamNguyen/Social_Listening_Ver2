@@ -10,10 +10,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function stubMostPopularFetch(items: unknown[]) {
+// The generic mostPopular chart was dropped on 2026-12-14 (mostly foreign
+// music, games and kids' content, unrelated to the 3 tracked sectors); the
+// source must not touch the network itself any more.
+function forbidDirectFetch() {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({ ok: true, json: async () => ({ items }) }))
+    vi.fn(async () => {
+      throw new Error('YouTubeTrendingSource must not call fetch directly');
+    })
   );
 }
 
@@ -52,26 +57,24 @@ describe('mergeCandidates', () => {
 });
 
 describe('YouTubeTrendingSource', () => {
-  it('stamps knownCategories from the seed category on candidates found via search, not on mostPopular candidates', async () => {
-    stubMostPopularFetch([{ snippet: { title: 'Video', tags: ['thịnh hành'] }, statistics: { viewCount: '999' } }]);
+  it('uses only the seeded searches, stamping each candidate with its seed category', async () => {
+    forbidDirectFetch();
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) =>
         keyword === 'chứng khoán'
-          ? [{ snippet: { title: 'Video', tags: ['cổ phiếu'] }, statistics: { viewCount: '500' } }]
+          ? [{ snippet: { title: 'Cổ phiếu ngân hàng tăng', tags: ['cổ phiếu'] }, statistics: { viewCount: '500' } }]
           : [],
     };
-    const source = new YouTubeTrendingSource('fake-key', searchClient);
+    const source = new YouTubeTrendingSource(searchClient);
 
     const candidates = await source.fetchCandidates();
 
-    const seeded = candidates.find((c) => c.keyword === 'cổ phiếu');
-    const generic = candidates.find((c) => c.keyword === 'thịnh hành');
-    expect(seeded?.knownCategories).toEqual(['tai_chinh']);
-    expect(generic?.knownCategories ?? []).toHaveLength(0);
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const c of candidates) expect(c.knownCategories).toEqual(['tai_chinh']);
   });
 
   it('calls searchByKeyword once per configured seed keyword across all 3 categories', async () => {
-    stubMostPopularFetch([]);
+    forbidDirectFetch();
     const calls: string[] = [];
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) => {
@@ -79,59 +82,78 @@ describe('YouTubeTrendingSource', () => {
         return [];
       },
     };
-    const source = new YouTubeTrendingSource('fake-key', searchClient);
+    const source = new YouTubeTrendingSource(searchClient);
 
     await source.fetchCandidates();
 
     expect(calls).toHaveLength(6); // 2 seeds × 3 categories
   });
 
-  it('keeps mostPopular candidates and other seeds when one seed keyword throws', async () => {
-    stubMostPopularFetch([{ snippet: { title: 'Video', tags: ['thịnh hành'] }, statistics: { viewCount: '999' } }]);
+  it('keeps other seeds when one seed keyword throws', async () => {
+    forbidDirectFetch();
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) => {
         if (keyword === 'chứng khoán') throw new Error('YouTube API request failed: 500');
         return keyword === 'tài chính'
-          ? [{ snippet: { title: 'Video', tags: ['lãi suất'] }, statistics: { viewCount: '500' } }]
+          ? [{ snippet: { title: 'Lãi suất tiết kiệm', tags: ['lãi suất'] }, statistics: { viewCount: '500' } }]
           : [];
       },
     };
-    const source = new YouTubeTrendingSource('fake-key', searchClient);
+    const source = new YouTubeTrendingSource(searchClient);
 
     const candidates = await source.fetchCandidates();
 
-    expect(candidates.find((c) => c.keyword === 'thịnh hành')).toBeDefined();
     expect(candidates.find((c) => c.keyword === 'lãi suất')).toBeDefined();
+  });
+
+  it('drops videos whose title is not Vietnamese', async () => {
+    forbidDirectFetch();
+    const searchClient: YouTubeSearchClient = {
+      searchByKeyword: async (keyword) =>
+        keyword === 'âm nhạc'
+          ? [{ snippet: { title: 'Meri Maa | Farmani Naaz', tags: ['meri maa'] }, statistics: { viewCount: '9999' } }]
+          : [],
+    };
+    const source = new YouTubeTrendingSource(searchClient);
+
+    expect(await source.fetchCandidates()).toEqual([]);
   });
 });
 
 describe('YouTubeTrendingSource with pipeline', () => {
-  it('runs the pipeline once over all videos and keeps seed categories', async () => {
-    stubMostPopularFetch([
-      { snippet: { title: 'Generic', tags: ['a', 'b'] }, statistics: { viewCount: '100' } },
-      { snippet: { title: 'NoTags' }, statistics: { viewCount: '10' } },
-    ]);
+  it('runs the pipeline once over cleaned Vietnamese titles only (no tags) and keeps seed categories', async () => {
+    forbidDirectFetch();
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) => {
         if (keyword === 'chứng khoán') throw new Error('boom');
-        return keyword === 'tài chính'
-          ? [{ snippet: { title: 'Seeded', tags: ['c'] }, statistics: { viewCount: '50' } }]
+        if (keyword === 'tài chính') {
+          return [
+            { snippet: { title: 'Giá vàng hôm nay (Official MV)', tags: ['c'] }, statistics: { viewCount: '50' } },
+            { snippet: { title: 'GTA 6 without breaking any laws', tags: ['gta'] }, statistics: { viewCount: '99' } },
+          ];
+        }
+        return keyword === 'du lịch'
+          ? [{ snippet: { title: 'Du lịch Đà Nẵng' }, statistics: { viewCount: '10' } }]
           : [];
       },
     };
     const run = vi.fn(async (_s: string, texts: string[]) => ({
-      topicsPerText: texts.map((t) => [t.toLowerCase()]),
+      topicsPerText: texts.map((t) => [t.replace(/[^\p{L}\s]/gu, '').trim().toLowerCase()]),
       tier: 'full' as const,
     }));
-    const source = new YouTubeTrendingSource('fake-key', searchClient, { run });
+    const source = new YouTubeTrendingSource(searchClient, { run });
 
     const candidates = await source.fetchCandidates();
 
     expect(console.log).toHaveBeenCalledWith('YouTube keyword pipeline tier: full');
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0][0]).toBe('youtube');
-    expect(run.mock.calls[0][1]).toEqual(['Generic | a | b', 'NoTags', 'Seeded | c']);
-    expect(candidates.find((c) => c.keyword === 'generic | a | b')?.knownCategories ?? []).toHaveLength(0);
-    expect(candidates.find((c) => c.keyword === 'seeded | c')?.knownCategories).toEqual(['tai_chinh']);
+    const texts = run.mock.calls[0][1];
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain('Giá vàng hôm nay');
+    expect(texts[0].toLowerCase()).not.toMatch(/official|mv|\bc\b/);
+    expect(texts[1]).toBe('Du lịch Đà Nẵng');
+    expect(candidates.find((c) => c.keyword === 'giá vàng hôm nay')?.knownCategories).toEqual(['tai_chinh']);
+    expect(candidates.find((c) => c.keyword === 'du lịch đà nẵng')?.knownCategories).toEqual(['du_lich']);
   });
 });

@@ -5,111 +5,89 @@ import { capCandidates } from './cap-candidates';
 import { youtubeSeedKeywords } from '../../config/categories.config';
 import type { YouTubeSearchClient } from './youtube-search-client';
 import type { KeywordPipeline } from './keyword-quality/pipeline';
+import { cleanYouTubeTitle, isVietnameseTitle } from './youtube-title';
 
-const FETCH_TIMEOUT_MS = 15000;
 const MAX_MERGED_CANDIDATES = 200;
 
+// YouTube discovery is seed-search only. The generic "mostPopular in VN"
+// chart was dropped on 2026-12-14: it was mostly foreign music, games and
+// kids' content unrelated to the tracked sectors, and produced most of the
+// meaningless YouTube keywords. Videos whose title isn't Vietnamese are
+// dropped too (see youtube-title.ts).
 export class YouTubeTrendingSource implements DiscoverySource {
   name = 'youtube' as const;
 
   constructor(
-    private apiKey: string,
     private searchClient: YouTubeSearchClient,
     private pipeline?: Pick<KeywordPipeline, 'run'>
   ) {}
 
   async fetchCandidates(): Promise<RawCandidate[]> {
-    if (this.pipeline) return this.fetchCandidatesViaPipeline(this.pipeline);
-    const generic = aggregateYouTubeKeywords(await this.fetchMostPopularVideos());
-    const seeded = await this.fetchSeeded();
-    return mergeCandidates(generic, seeded);
-  }
+    const groups = await this.fetchSeedGroups();
+    if (this.pipeline) return this.aggregateViaPipeline(this.pipeline, groups);
 
-  // Fetch everything first, run the pipeline once over all videos, then slice
-  // the topics back per group so each group keeps its own 200-cap and the
-  // seeded groups keep their category.
-  private async fetchCandidatesViaPipeline(pipeline: Pick<KeywordPipeline, 'run'>): Promise<RawCandidate[]> {
-    const genericVideos = await this.fetchMostPopularVideos();
-    const groups: { category: Category; videos: YouTubeVideoItem[] }[] = [];
-    for (const [category, seeds] of Object.entries(youtubeSeedKeywords) as [Category, string[]][]) {
-      for (const seed of seeds) {
-        const items = await this.searchSeed(seed, category);
-        if (items) groups.push({ category, videos: items });
-      }
-    }
-    const allVideos = [...genericVideos, ...groups.flatMap((g) => g.videos)];
-    const { topicsPerText, tier } = await pipeline.run('youtube', allVideos.map(videoText));
-    console.log(`YouTube keyword pipeline tier: ${tier}`);
-
-    let offset = 0;
-    const take = (videos: YouTubeVideoItem[]) => {
-      const slice = topicsPerText.slice(offset, offset + videos.length);
-      offset += videos.length;
-      return slice;
-    };
-    const generic = aggregateYouTubeKeywords(genericVideos, take(genericVideos));
     const seeded: RawCandidate[] = [];
     for (const group of groups) {
-      for (const candidate of aggregateYouTubeKeywords(group.videos, take(group.videos))) {
+      for (const candidate of aggregateYouTubeKeywords(group.videos)) {
         seeded.push({ ...candidate, knownCategories: [group.category] });
       }
     }
-    return mergeCandidates(generic, seeded);
+    return mergeCandidates([], seeded);
   }
 
-  private async searchSeed(seed: string, category: Category): Promise<YouTubeVideoItem[] | null> {
-    try {
-      return await this.searchClient.searchByKeyword(seed);
-    } catch (err) {
-      console.error(`YouTube seed search failed for "${seed}" (${category}): ${(err as Error).message}`);
-      return null;
-    }
-  }
+  // Run the pipeline once over all videos, then slice the topics back per
+  // group so each group keeps its own 200-cap and its category. Only the
+  // cleaned title goes in: tags are SEO keyword lists and were a main
+  // source of noise.
+  private async aggregateViaPipeline(
+    pipeline: Pick<KeywordPipeline, 'run'>,
+    groups: SeedGroup[]
+  ): Promise<RawCandidate[]> {
+    const allVideos = groups.flatMap((g) => g.videos);
+    const texts = allVideos.map((v) => cleanYouTubeTitle(v.snippet?.title ?? ''));
+    const { topicsPerText, tier } = await pipeline.run('youtube', texts);
+    console.log(`YouTube keyword pipeline tier: ${tier}`);
 
-  private async fetchMostPopularVideos(): Promise<YouTubeVideoItem[]> {
-    const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=VN&maxResults=50&key=${this.apiKey}`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      if (!response.ok) {
-        throw new Error(`YouTube API request failed: ${response.status}`);
+    let offset = 0;
+    const seeded: RawCandidate[] = [];
+    for (const group of groups) {
+      const topics = topicsPerText.slice(offset, offset + group.videos.length);
+      offset += group.videos.length;
+      for (const candidate of aggregateYouTubeKeywords(group.videos, topics)) {
+        seeded.push({ ...candidate, knownCategories: [group.category] });
       }
-      const body = (await response.json()) as { items?: YouTubeVideoItem[] };
-      return body.items ?? [];
-    } finally {
-      clearTimeout(timeout);
     }
+    return mergeCandidates([], seeded);
   }
 
   // Each seed keyword is its own network call and isolated from the others:
   // one seed timing out or erroring (quota, transient network failure) must
-  // not discard the other seeds' results, and must not propagate up to
-  // fetchCandidates() and void the already-succeeded mostPopular fetch too.
-  private async fetchSeeded(): Promise<RawCandidate[]> {
-    const results: RawCandidate[] = [];
+  // not discard the other seeds' results.
+  private async fetchSeedGroups(): Promise<SeedGroup[]> {
+    const groups: SeedGroup[] = [];
     for (const [category, seeds] of Object.entries(youtubeSeedKeywords) as [Category, string[]][]) {
       for (const seed of seeds) {
-        const items = await this.searchSeed(seed, category);
-        if (!items) continue;
-        const candidates = aggregateYouTubeKeywords(items);
-        for (const candidate of candidates) {
-          results.push({ ...candidate, knownCategories: [category] });
+        let items: YouTubeVideoItem[];
+        try {
+          items = await this.searchClient.searchByKeyword(seed);
+        } catch (err) {
+          console.error(`YouTube seed search failed for "${seed}" (${category}): ${(err as Error).message}`);
+          continue;
         }
+        const videos = items.filter((v) => isVietnameseTitle(v.snippet?.title ?? ''));
+        groups.push({ category, videos });
       }
     }
-    return results;
+    return groups;
   }
 }
 
-function videoText(video: YouTubeVideoItem): string {
-  const title = video.snippet?.title ?? '';
-  const tags = video.snippet?.tags ?? [];
-  return tags.length > 0 ? `${title} | ${tags.join(' | ')}` : title;
+interface SeedGroup {
+  category: Category;
+  videos: YouTubeVideoItem[];
 }
 
-// Exported for its own unit tests. Merges two RawCandidate lists (the
-// unseeded mostPopular fetch and the seeded per-category fetch), summing
+// Exported for its own unit tests. Merges two RawCandidate lists, summing
 // metric_value and unioning knownCategories when the same keyword appears
 // in both, then re-applies the 200-keyword cap since each input list was
 // already capped independently before merging.

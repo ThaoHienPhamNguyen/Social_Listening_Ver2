@@ -16,9 +16,9 @@ const PUBLISHED_AFTER_DAYS = 2;
 // aggregateYouTubeKeywords) requires a follow-up videos.list call with the
 // ids search.list returned. Verified manually against the live API once a
 // key exists, not by an automated unit test — same convention as
-// YouTubeTrendingSource's existing mostPopular fetch and
-// RssParserFetcher/DefaultContentExtractor/GoogleTrendsSource elsewhere in
-// this codebase. searchByKeyword's merge/aggregation logic downstream is
+// RssParserFetcher/DefaultContentExtractor elsewhere in this codebase.
+// relevanceLanguage=vi biases results toward Vietnamese videos; non-Vietnamese
+// titles that still come back are dropped by YouTubeTrendingSource. searchByKeyword's merge/aggregation logic downstream is
 // what's unit-tested, via this interface's fake.
 export class RealYouTubeSearchClient implements YouTubeSearchClient {
   constructor(private apiKey: string) {}
@@ -26,7 +26,7 @@ export class RealYouTubeSearchClient implements YouTubeSearchClient {
   async searchByKeyword(keyword: string): Promise<YouTubeSearchResultItem[]> {
     const publishedAfter = new Date(Date.now() - PUBLISHED_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString();
     const searchUrl =
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&regionCode=VN` +
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&regionCode=VN&relevanceLanguage=vi` +
       `&order=viewCount&maxResults=${SEARCH_MAX_RESULTS}` +
       `&publishedAfter=${encodeURIComponent(publishedAfter)}` +
       `&q=${encodeURIComponent(keyword)}&key=${this.apiKey}`;
