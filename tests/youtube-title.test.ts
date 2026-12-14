@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isVietnameseTitle, cleanYouTubeTitle } from '../src/lib/youtube-title';
+import { isVietnameseTitle, cleanYouTubeTitle, isFormatOnlyKeyword } from '../src/lib/youtube-title';
 
 describe('isVietnameseTitle', () => {
   it('accepts a title written in Vietnamese with diacritics', () => {
@@ -22,20 +22,27 @@ describe('isVietnameseTitle', () => {
 });
 
 describe('cleanYouTubeTitle', () => {
-  it('removes generic YouTube words and hashtags, leaving clause breaks', () => {
-    const cleaned = cleanYouTubeTitle('MTP Supercar | Official Teaser Trailer #sontung #mtp');
-    expect(cleaned.toLowerCase()).not.toMatch(/official|teaser|trailer|#/);
+  it('removes hashtags and turns brackets into clause breaks, keeping format words', () => {
+    const cleaned = cleanYouTubeTitle('MTP Supercar | Official Teaser (Trailer) #sontung #mtp');
+    expect(cleaned).not.toContain('#');
+    expect(cleaned).not.toMatch(/[()]/);
     expect(cleaned).toContain('MTP Supercar');
+    expect(cleaned).toContain('Official Teaser');
+  });
+});
+
+// User decision 2026-12-14: format words are useful next to a name
+// ("mtp supercar teaser") but meaningless on their own.
+describe('isFormatOnlyKeyword', () => {
+  it('flags keywords made only of video-format words', () => {
+    for (const k of ['official mv', 'music video', 'mv', 'teaser trailer', 'official lyric video', 'm/v']) {
+      expect(isFormatOnlyKeyword(k)).toBe(true);
+    }
   });
 
-  it('removes multi-word generic phrases and bracketed tags', () => {
-    const cleaned = cleanYouTubeTitle('Tình Xa (Official Music Video) [Lyrics] - Nhạc Remix TikTok 4K');
-    expect(cleaned.toLowerCase()).not.toMatch(/official|music video|lyrics|remix|tiktok|4k/);
-    expect(cleaned).toContain('Tình Xa');
-    expect(cleaned).toContain('Nhạc');
-  });
-
-  it('keeps ordinary words that merely contain a generic word', () => {
-    expect(cleanYouTubeTitle('Livestream bóng đá trực tiếp')).toContain('Livestream');
+  it('keeps keywords where a format word sits next to a real topic', () => {
+    for (const k of ['mtp supercar teaser', 'godzilla x kong trailer', 'mv tình xa', 'nhạc remix']) {
+      expect(isFormatOnlyKeyword(k)).toBe(false);
+    }
   });
 });

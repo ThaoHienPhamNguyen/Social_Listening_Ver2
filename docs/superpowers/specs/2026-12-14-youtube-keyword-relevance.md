@@ -16,7 +16,8 @@ Keyword YouTube trên dashboard phần lớn vô nghĩa hoặc lạc đề. Ví 
 
 - **Bỏ danh sách thịnh hành chung.** YouTube chỉ còn tìm kiếm theo từ khoá gốc của từng ngành (`youtubeSeedKeywords`). Mỗi keyword vì vậy luôn gắn với một ngành.
 - **Chỉ giữ video có tiêu đề tiếng Việt có dấu** (`isVietnameseTitle`). Tìm kiếm thêm `relevanceLanguage=vi`.
-- **Chỉ dùng tiêu đề, bỏ tag.** Trước khi đưa vào pipeline keyword, tiêu đề được làm sạch bằng `cleanYouTubeTitle`: bỏ hashtag, nội dung trong ngoặc và các từ chỉ định dạng, thay bằng dấu ngắt câu `|`.
+- **Chỉ dùng tiêu đề, bỏ tag.** Trước khi đưa vào pipeline keyword, `cleanYouTubeTitle` bỏ hashtag và biến dấu ngoặc thành dấu ngắt câu `|`.
+- **Từ chỉ định dạng video (official, mv, teaser, trailer, remix, tiktok…) được giữ trong tiêu đề** (người dùng chỉnh lại cùng ngày). Khi đi kèm tên riêng, chúng mang thông tin thật, ví dụ `mtp supercar teaser` cho biết sắp có sản phẩm mới. Chỉ những keyword **gồm toàn các từ đó** mới bị bỏ (`isFormatOnlyKeyword`), ví dụ `official mv`, `music video`, `teaser trailer`.
 
 ## Hệ quả
 

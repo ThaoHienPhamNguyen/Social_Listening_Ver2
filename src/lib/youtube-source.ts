@@ -5,7 +5,7 @@ import { capCandidates } from './cap-candidates';
 import { youtubeSeedKeywords } from '../../config/categories.config';
 import type { YouTubeSearchClient } from './youtube-search-client';
 import type { KeywordPipeline } from './keyword-quality/pipeline';
-import { cleanYouTubeTitle, isVietnameseTitle } from './youtube-title';
+import { cleanYouTubeTitle, isFormatOnlyKeyword, isVietnameseTitle } from './youtube-title';
 
 const MAX_MERGED_CANDIDATES = 200;
 
@@ -51,7 +51,9 @@ export class YouTubeTrendingSource implements DiscoverySource {
     let offset = 0;
     const seeded: RawCandidate[] = [];
     for (const group of groups) {
-      const topics = topicsPerText.slice(offset, offset + group.videos.length);
+      const topics = topicsPerText
+        .slice(offset, offset + group.videos.length)
+        .map((t) => t.filter((k) => !isFormatOnlyKeyword(k)));
       offset += group.videos.length;
       for (const candidate of aggregateYouTubeKeywords(group.videos, topics)) {
         seeded.push({ ...candidate, knownCategories: [group.category] });

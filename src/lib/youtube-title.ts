@@ -12,18 +12,18 @@ export function isVietnameseTitle(title: string): boolean {
   return VIETNAMESE_LETTER.test(title.normalize('NFC'));
 }
 
-// Words that describe the video format, not its topic. Multi-word phrases
-// first so "official music video" goes as one unit.
-const GENERIC_PHRASES = [
-  'official music video',
-  'music video',
-  'lyric video',
-  'official mv',
+// Words that describe the video format, not its topic. Kept in titles (user
+// decision 2026-12-14): next to a name they carry real signal ("mtp
+// supercar teaser" = an upcoming launch). Only a keyword made of nothing but
+// these words is dropped (isFormatOnlyKeyword).
+const FORMAT_WORDS = new Set([
   'official',
-  'lyrics',
+  'music',
+  'video',
   'lyric',
-  'm/v',
+  'lyrics',
   'mv',
+  'm/v',
   'audio',
   'teaser',
   'trailer',
@@ -37,21 +37,19 @@ const GENERIC_PHRASES = [
   'karaoke',
   'beat',
   'cover',
-];
+]);
 
-const GENERIC_PATTERN = new RegExp(
-  // Whole words only (Unicode-aware boundaries), so "Livestream" survives.
-  `(?<![\\p{L}\\p{N}])(?:${GENERIC_PHRASES.map((p) => p.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`,
-  'giu'
-);
+export function isFormatOnlyKeyword(keyword: string): boolean {
+  const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => FORMAT_WORDS.has(w));
+}
 
-// Removed pieces become clause breaks ("|") so the segmenter never joins the
-// words on either side of them into one candidate.
+// Hashtags are SEO noise; brackets become clause breaks ("|") so the
+// segmenter never joins words across them into one candidate.
 export function cleanYouTubeTitle(title: string): string {
   return title
     .replace(/#[\p{L}\p{N}_]+/gu, ' | ')
     .replace(/[()[\]]/g, ' | ')
-    .replace(GENERIC_PATTERN, ' | ')
     .replace(/\s+/g, ' ')
     .trim();
 }

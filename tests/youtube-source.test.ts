@@ -138,7 +138,7 @@ describe('YouTubeTrendingSource with pipeline', () => {
       },
     };
     const run = vi.fn(async (_s: string, texts: string[]) => ({
-      topicsPerText: texts.map((t) => [t.replace(/[^\p{L}\s]/gu, '').trim().toLowerCase()]),
+      topicsPerText: texts.map((t) => [t.split('|')[0].trim().toLowerCase()]),
       tier: 'full' as const,
     }));
     const source = new YouTubeTrendingSource(searchClient, { run });
@@ -151,9 +151,29 @@ describe('YouTubeTrendingSource with pipeline', () => {
     const texts = run.mock.calls[0][1];
     expect(texts).toHaveLength(2);
     expect(texts[0]).toContain('Giá vàng hôm nay');
-    expect(texts[0].toLowerCase()).not.toMatch(/official|mv|\bc\b/);
+    expect(texts[0]).toContain('Official MV'); // format words kept in the title
+    expect(texts[0]).not.toMatch(/[()]|\bc\b/); // brackets broken up, tags not used
     expect(texts[1]).toBe('Du lịch Đà Nẵng');
     expect(candidates.find((c) => c.keyword === 'giá vàng hôm nay')?.knownCategories).toEqual(['tai_chinh']);
     expect(candidates.find((c) => c.keyword === 'du lịch đà nẵng')?.knownCategories).toEqual(['du_lich']);
+  });
+
+  it('drops topics made only of video-format words but keeps format words next to a name', async () => {
+    forbidDirectFetch();
+    const searchClient: YouTubeSearchClient = {
+      searchByKeyword: async (keyword) =>
+        keyword === 'âm nhạc'
+          ? [{ snippet: { title: 'Sơn Tùng ra mắt teaser' }, statistics: { viewCount: '100' } }]
+          : [],
+    };
+    const run = vi.fn(async () => ({
+      topicsPerText: [['official mv', 'sơn tùng teaser', 'music video']],
+      tier: 'full' as const,
+    }));
+    const source = new YouTubeTrendingSource(searchClient, { run });
+
+    const keywords = (await source.fetchCandidates()).map((c) => c.keyword);
+
+    expect(keywords).toEqual(['sơn tùng teaser']);
   });
 });
