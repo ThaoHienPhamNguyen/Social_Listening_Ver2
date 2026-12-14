@@ -234,6 +234,20 @@ describe('KeywordPipeline', () => {
     expect(r.topicsPerText[2]).not.toContain('tràn');
   });
 
+  // Event labels come from titles and are never in the candidate pool; the
+  // stored label must still win the next day or the name flips daily.
+  it("reuses yesterday's event label, but never a 2-syllable legacy fragment", async () => {
+    const texts = [T, `${T} hôm nay`];
+    const label = eventLabelFromTexts(texts, lx)!;
+    const stored = 'tăng duy tân cầu hôn bích phương';
+    const v = vectorsFor(texts, { [label]: deg(10), [stored]: deg(11), 'hóa việt': deg(10) });
+    const run = async (history: string[]) =>
+      (await new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(v), recentKeywords: async () => history }).run('rss', texts))
+        .topicsPerText;
+    expect(await run([stored])).toEqual([[stored], [stored]]);
+    expect(await run(['hóa việt'])).toEqual([[label], [label]]);
+  });
+
   describe('canonical history hygiene', () => {
     const lxg = buildLexicon(['giá vàng', 'tăng']);
     const text = 'Giá vàng miếng tăng';

@@ -39,7 +39,12 @@ Thêm một bước **gom sự kiện** vào `KeywordPipeline.run`, ngay sau bư
 
 **Bổ sung 2026-12-14 (người dùng đồng ý sau khi xem kết quả đánh giá):**
 - **Nối qua tên riêng chung** (`name-anchors.ts`): hai văn bản giống nghĩa (cosine ≥ `EVENT_THRESHOLD`) cũng được nối nếu cùng nhắc một tên riêng, như "Tăng Duy Tân" hay "Ngày của Phở", kể cả khi không có keyword chung. Tên riêng đọc từ chữ viết hoa: bỏ qua cụm Viết Hoa Từng Chữ và VIẾT HOA TOÀN BỘ, chữ "của" được phép nằm giữa tên, và bỏ hư từ mở đầu câu ("Đến Ngày của Phở"). Chỉ dùng tên **từ 3 âm tiết trở lên**, vì tên 2 chữ thường là tỉnh hoặc thành phố ("Lạng Sơn" từng nối tin nghệ thuật với tin du lịch). Tên nào xuất hiện ở quá 3% số văn bản (tối thiểu 8) cũng bị bỏ, vì quá phổ biến (ví dụ "Việt Nam").
-- **Tên nhóm luôn có chủ thể:** nếu cụm được chọn không chứa tên riêng nào mà các bài trong nhóm cùng nhắc, ghép tối đa 2 tên (mỗi tên 2–4 âm tiết) vào đầu, ví dụ `bích phương, tăng duy tân: 2 năm yêu kín tiếng`.
+- **Tên nhóm luôn có chủ thể:** nếu cụm được chọn không chứa tên riêng nào mà các bài trong nhóm cùng nhắc, ghép tối đa 2 tên (mỗi tên 2–4 âm tiết) vào đầu, ví dụ `bích phương, tăng duy tân: 2 năm yêu kín tiếng`. Phần chủ thể ghép vào đầu **không tính** vào giới hạn 8 âm tiết của tên nhóm (giới hạn chỉ áp cho cụm chữ lấy từ tiêu đề), nên tên đầy đủ có thể dài tới 8 + 2×4 âm tiết.
+- **Sửa sau review (2026-12-14):**
+  - Tên nhóm bỏ ngày tháng ở cuối (`lãi suất bidv mới nhất ngày 13/12` → `lãi suất bidv mới nhất`), và tên nhóm đã lưu hôm trước (từ 4 âm tiết trở lên, hoặc có dạng `chủ thể: cụm`) được giữ lại ở bước canonicalize dù không nằm trong tập ứng viên hôm nay, để tên sự kiện không đổi mỗi ngày. Mảnh keyword cũ 2 âm tiết vẫn bị lọc như trước.
+  - Từ đệm (hơn, một, khoảng) chỉ bị bỏ khi đứng trước con số ("hơn 52 tỷ"), để không làm hỏng tên như "Một bát thương".
+  - Tên riêng dùng để nối phải xuất hiện ít nhất một lần **không** ở đầu câu/vế ("Người Hà Nội đổ xô…" không tạo tên `người hà nội`), kết thúc ở dấu phẩy, tách ở gạch nối liền ("Bích Phương-Tăng Duy Tân"), và bỏ một danh sách nhỏ tên quá phổ biến (`hồ chí minh`, `thành phố hồ chí minh`, `tp hồ chí minh`, `việt nam`, `hà nội`).
+  - Nối chỉ qua tên riêng (không chung keyword nào) cần độ giống ≥ `EVENT_THRESHOLD + ANCHOR_EXTRA_THRESHOLD` (0.03), vì tiêu đề khuôn mẫu cùng nhắc tên lãnh đạo thường là các sự kiện khác nhau.
 - Kết quả trên dữ liệu thật: nhóm Tăng Duy Tân và Bích Phương gom được 9 bài, nhóm Ngày của Phở gom được 5 bài (trước đó là 3).
 
 `EVENT_THRESHOLD` nằm trong `config.ts`, chốt bằng bước đánh giá. Áp dụng cho mọi nguồn dùng pipeline (RSS, YouTube, Threads, Facebook).

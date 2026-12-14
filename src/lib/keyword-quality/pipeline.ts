@@ -23,7 +23,9 @@ export interface KeywordPipelineDeps {
   ignoreKeyword?: (keyword: string) => boolean;
 }
 
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const EVENT_LABEL_MIN_HISTORY_SYLLABLES = 4;
+
+const errMsg =(e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function isLocalPipelineEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.KEYWORD_PIPELINE === 'local';
@@ -154,9 +156,14 @@ export class KeywordPipeline {
       }
       // History hygiene: only reuse stored names that are in this run's candidate
       // pool (generated candidates + AI phrases), so legacy-regex fragments in
-      // history ("hóa việt") can never become a group's name.
+      // history ("hóa việt") can never become a group's name. Event labels are
+      // built from titles and are never in the pool, so a stored name shaped
+      // like one (4+ syllables, or "subject: phrase") is kept too; otherwise an
+      // event's name would flip from day to day. Legacy fragments are 2 syllables.
       const pool = new Set(merged.flat());
-      const topicsPerText = await canonicalize(grouped.topicsPerText, existing.filter((k) => pool.has(k)), embedder);
+      const reusable = (k: string): boolean =>
+        pool.has(k) || k.split(/\s+/).length >= EVENT_LABEL_MIN_HISTORY_SYLLABLES || k.includes(': ');
+      const topicsPerText = await canonicalize(grouped.topicsPerText, existing.filter(reusable), embedder);
       this.lastEventGroups = { source, groups: grouped.groups };
       return { topicsPerText, tier: 'full' };
     } catch (e) {
