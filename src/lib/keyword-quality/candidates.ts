@@ -25,6 +25,8 @@ function isValid(window: Token[]): boolean {
   if (STOP_WORDS.has(window[0].text) || STOP_WORDS.has(window[window.length - 1].text)) {
     return false;
   }
+  // A number or date alone ("2026", "7,3%", "10/12") is never a topic.
+  if (window.length === 1 && BARE_NUMBER.test(window[0].text)) return false;
   const phrase = window.map((t) => t.text).join(' ');
   if (GENERIC_PHRASES.has(phrase)) return false;
   return !isClauseFragment(window);

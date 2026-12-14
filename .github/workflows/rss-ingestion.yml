@@ -2,9 +2,11 @@ name: RSS ingestion
 
 on:
   schedule:
-    # 08:00 / 11:00 / 20:00 Vietnam time (ICT, UTC+7) — ~1h after VTV's
+    # 08:17 / 11:17 / 20:17 Vietnam time (ICT, UTC+7) — ~1h after VTV's
     # midday/evening Thời sự broadcasts, so source sites have updated.
-    - cron: '0 1,4,13 * * *'
+    # Minute 17, not 0: GitHub delays or drops top-of-the-hour scheduled runs
+    # under load (2026-12-12..14 only 1 of 3 daily runs happened).
+    - cron: '17 1,4,13 * * *'
   workflow_dispatch: {}
 
 jobs:

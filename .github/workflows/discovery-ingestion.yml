@@ -2,10 +2,12 @@ name: Discovery ingestion
 
 on:
   schedule:
-    # 09:00 / 12:00 / 21:00 Vietnam time (ICT, UTC+7) — 1h after RSS
+    # 09:17 / 12:17 / 21:17 Vietnam time (ICT, UTC+7) — 1h after RSS
     # ingestion's schedule, so this doesn't contend for GitHub Actions
     # runners or read the articles table while ingest-rss is writing to it.
-    - cron: '0 2,5,14 * * *'
+    # Minute 17, not 0: GitHub delays or drops top-of-the-hour scheduled runs
+    # under load (2026-12-12..14 only 1 of 3 daily runs happened).
+    - cron: '17 2,5,14 * * *'
   workflow_dispatch: {}
 
 jobs:

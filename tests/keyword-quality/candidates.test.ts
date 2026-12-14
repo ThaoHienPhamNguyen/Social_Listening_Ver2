@@ -34,6 +34,12 @@ describe('generateCandidates', () => {
     expect(c.every((p) => p.split(' ').length <= 6)).toBe(true);
     expect(c.length).toBeGreaterThan(0);
   });
+  // Production 2026-12-13: a bare "2026" was shortlisted for both RSS and YouTube.
+  it('never emits a bare number or date on its own', () => {
+    const c = generateCandidates('Giá vàng 2026 tăng 7,3% từ 10/12', lx);
+    for (const bare of ['2026', '7,3%', '10/12']) expect(c).not.toContain(bare);
+    expect(c).toContain('giá vàng');
+  });
   it('still detects a capitalized name inside a sentence-case clause', () => {
     expect(generateCandidates('Cổ phiếu Ngân Hàng Sacombank giảm mạnh hôm nay', lx)).toContain('ngân hàng sacombank');
     // ~60% capitalized because Vietnamese names are multi-syllable, but still sentence case.

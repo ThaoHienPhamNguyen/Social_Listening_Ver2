@@ -30,6 +30,15 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     expect(schedule[0].cron.split(' ')[1].split(',')).toHaveLength(3);
   });
 
+  // GitHub delays or drops scheduled runs at the top of the hour under load
+  // (observed 2026-12-12..14: only 1 of 3 daily runs happened).
+  it('schedules off the top of the hour, at the same minute as RSS ingestion', () => {
+    const minute = doc.on.schedule[0].cron.split(' ')[0];
+    expect(minute).not.toBe('0');
+    const rss = load(readFileSync('.github/workflows/rss-ingestion.yml', 'utf8')) as any;
+    expect(rss.on.schedule[0].cron.split(' ')[0]).toBe(minute);
+  });
+
   it('passes OPENAI_API_KEY through to the discovery-ingest job for LLM category classification', () => {
     const step = doc['jobs']['discovery-ingest']['steps'].find((s: any) => s.run === 'npm run discover');
     expect(step?.env?.OPENAI_API_KEY).toBe('${{ secrets.OPENAI_API_KEY }}');
