@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eventLabelFromTexts } from '../../src/lib/keyword-quality/event-label';
+import { eventLabelFromTexts, withSubject } from '../../src/lib/keyword-quality/event-label';
 import { loadLexicon } from '../../src/lib/keyword-quality/lexicon';
 
 // Real event groups from 2026-12-13. User wants a label that says what
@@ -87,6 +87,43 @@ describe('eventLabelFromTexts', () => {
     expect(label).toContain('lãi suất bidv');
   });
 
+  // A date in the label makes the name change every day.
+  it('drops a trailing date from the label', () => {
+    const t = 'Lãi suất BIDV mới nhất ngày 13/12: Gửi tiết kiệm 100 triệu đồng nhận được bao nhiêu tiền lãi?';
+    expect(eventLabelFromTexts([t, t], lx)).toBe('lãi suất bidv mới nhất');
+  });
+
+  it('keeps a filler word that is not followed by a number', () => {
+    const a = eventLabelFromTexts(
+      [
+        'Nghệ thuật góp tiếng nói về bình đẳng giới qua triển lãm "Một bát thương"',
+        'Khai mạc triển lãm "Một bát thương": Diễn đàn kết nối',
+      ],
+      lx
+    );
+    expect(a).toContain('triển lãm một bát thương');
+  });
+
+  it('ranks phrases by their earliest position across all members', () => {
+    // "xa…xe" opens member 1; "ya…ye" never opens a member. The first member
+    // alone would favor "ya…ye" (earlier in ITS first clause).
+    const label = eventLabelFromTexts(['qq ya yb yc yd ye: xa xb xc xd xe', 'xa xb xc xd xe: zz ya yb yc yd ye'], lx);
+    expect(label).toBe('xa xb xc xd xe');
+  });
+});
+
+describe('withSubject', () => {
+  it('matches a shared name only on word boundaries', () => {
+    expect(withSubject('giải thưởng lê nam bộ', ['Khán giả mê Lê Na', 'Hôm nay Lê Na kể chuyện'])).toBe(
+      'lê na: giải thưởng lê nam bộ'
+    );
+    expect(withSubject('lê na kể chuyện', ['Khán giả mê Lê Na', 'Hôm nay Lê Na kể chuyện'])).toBe(
+      'lê na kể chuyện'
+    );
+  });
+});
+
+describe('eventLabelFromTexts (null case)', () => {
   it('returns null when the titles share no multi-syllable phrase', () => {
     expect(eventLabelFromTexts(['Giá xăng tăng mạnh', 'Đội tuyển thắng đậm'], lx)).toBeNull();
   });
