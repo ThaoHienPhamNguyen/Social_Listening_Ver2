@@ -8,3 +8,4 @@ export const MMR_LAMBDA = 0.7;
 export const MERGE_THRESHOLD = 0.92;
 export const CANONICAL_LOOKBACK_DAYS = 7;
 export const DEFAULT_MODEL_ID = 'Xenova/multilingual-e5-small';
+export const EVENT_THRESHOLD = 0.9;
