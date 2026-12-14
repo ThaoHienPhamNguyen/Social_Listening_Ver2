@@ -67,6 +67,20 @@ describe('groupEvents', () => {
     expect(eq.groups[0].label).toBe('bb');
   });
 
+  it('uses labelFromMembers when it returns a label, falling back to keyword choice otherwise', async () => {
+    const topics = [['52 tỷ đồng'], ['52 tỷ đồng']];
+    const named = await groupEvents(['t0', 't1'], topics, new FakeEmbedder({ t0: A, t1: A }), {
+      labelFromMembers: (members) => (members.length === 2 ? 'trúng vietlott 52 tỷ đồng' : null),
+    });
+    expect(named.topicsPerText).toEqual([['trúng vietlott 52 tỷ đồng'], ['trúng vietlott 52 tỷ đồng']]);
+    expect(named.groups).toEqual([{ label: 'trúng vietlott 52 tỷ đồng', members: [0, 1] }]);
+
+    const fallback = await groupEvents(['t0', 't1'], topics, new FakeEmbedder({ t0: A, t1: A }), {
+      labelFromMembers: () => null,
+    });
+    expect(fallback.groups).toEqual([{ label: '52 tỷ đồng', members: [0, 1] }]);
+  });
+
   it('embeds texts in one call', async () => {
     const e = new FakeEmbedder({ t0: A, t1: A });
     await groupEvents(['t0', 't1'], [['x'], ['x']], e);

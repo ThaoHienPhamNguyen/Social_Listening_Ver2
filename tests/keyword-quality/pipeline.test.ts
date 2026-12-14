@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { buildLexicon } from '../../src/lib/keyword-quality/lexicon';
 import { generateCandidates } from '../../src/lib/keyword-quality/candidates';
+import { eventLabelFromTexts } from '../../src/lib/keyword-quality/event-label';
 import { KeywordPipeline, isLocalPipelineEnabled } from '../../src/lib/keyword-quality/pipeline';
 import { extractKeywords } from '../../src/lib/keyword-extractor';
 import { MAX_TOPICS_PER_TEXT } from '../../src/lib/keyword-quality/config';
@@ -17,6 +18,10 @@ function vectorsFor(texts: string[], extra: Record<string, number[]> = {}): Reco
   for (const t of texts) {
     v[t] = deg(0);
     for (const c of generateCandidates(t, lx)) v[c] ??= deg(10);
+    // Repeated copies of a text form an event group whose label is built from
+    // the titles (event-label.ts); canonicalize embeds that label too.
+    const label = eventLabelFromTexts([t, t], lx);
+    if (label) v[label] ??= deg(10);
   }
   return v;
 }

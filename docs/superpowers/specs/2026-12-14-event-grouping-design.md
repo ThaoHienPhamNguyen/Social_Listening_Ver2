@@ -30,7 +30,7 @@ Người dùng muốn thấy **một** keyword là tên sự kiện (`ngày củ
 Thêm một bước **gom sự kiện** vào `KeywordPipeline.run`, ngay sau bước chọn keyword cho từng văn bản và trước bước canonicalize. Chỉ chạy ở tầng `full` (cần vector).
 
 1. **Gom văn bản:** nhúng (embedding) toàn bộ văn bản của lần chạy (vector đã có sẵn từ bước chọn keyword, không tốn thêm). Hai văn bản cùng nhóm nếu độ giống tiêu đề ≥ `EVENT_THRESHOLD` **và** chúng **có chung ít nhất một keyword** sau bước chọn. Điều kiện thứ hai là chốt an toàn chống gom nhầm: tiêu đề giống nhau về văn phong nhưng khác sự kiện thì thường không có chung keyword. Nhóm được tạo theo kiểu liên thông: A–B cùng nhóm, B–C cùng nhóm thì A, B, C chung một nhóm.
-2. **Chọn tên cho nhóm** có từ 2 văn bản trở lên, trong số keyword của các văn bản trong nhóm:
+2. **Đặt tên cho nhóm từ chính tiêu đề các bài** (`event-label.ts`, người dùng chỉnh lại 2026-12-14: tên phải vừa có hành động vừa có chi tiết, như `trúng vietlott 52 tỷ đồng`, chứ không chỉ `52 tỷ đồng`). Tên là cụm chữ liền nhau mà ít nhất một nửa số bài (tối thiểu 2) cùng có, tối đa 8 âm tiết, đã bỏ hư từ ở hai đầu và một số từ đệm ở giữa (hơn, một, khoảng). Cách xếp hạng: độ dài thắng cho tới 5 âm tiết; vượt mức đó thì ưu tiên cụm có nhiều bài cùng chứa hơn, rồi cụm xuất hiện sớm hơn trong tiêu đề (vế đầu của tiêu đề thường là chủ đề), rồi cụm dài hơn. Nếu không có cụm nào đạt thì quay về cách chọn trong số keyword của các văn bản trong nhóm:
    1. keyword xuất hiện trong **nhiều văn bản nhất** của nhóm;
    2. hoà thì ưu tiên **tên riêng** (khối viết hoa trong văn bản gốc) hoặc cụm **có năm hoặc số**;
    3. vẫn hoà thì ưu tiên cụm ngắn hơn, rồi tới thứ tự xuất hiện.

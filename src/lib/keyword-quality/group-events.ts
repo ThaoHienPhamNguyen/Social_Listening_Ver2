@@ -9,6 +9,9 @@ export interface EventGroup {
 export interface GroupEventsOptions {
   threshold?: number;
   isNameLike?: (keyword: string, memberIndices: number[]) => boolean;
+  // Builds a label from the member texts themselves (event-label.ts); when it
+  // returns null the label falls back to choosing among selected keywords.
+  labelFromMembers?: (memberIndices: number[]) => string | null;
 }
 
 export async function groupEvents(
@@ -83,6 +86,7 @@ export async function groupEvents(
         best = { count, name, len: k.length };
       }
     }
+    label = opts.labelFromMembers?.(members) ?? label;
     if (label === null) continue;
     for (const m of members) out[m] = [label];
     groups.push({ label, members });

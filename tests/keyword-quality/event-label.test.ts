@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { eventLabelFromTexts } from '../../src/lib/keyword-quality/event-label';
+import { loadLexicon } from '../../src/lib/keyword-quality/lexicon';
+
+// Real event groups from 2026-12-13. User wants a label that says what
+// happened AND the detail ("trúng vietlott 52 tỷ đồng"), not just "52 tỷ đồng".
+const lx = loadLexicon();
+
+describe('eventLabelFromTexts', () => {
+  it('builds a label with both the action and the detail', () => {
+    const label = eventLabelFromTexts(
+      [
+        'Một khách hàng trúng Jackpot hơn 52 tỷ đồng',
+        'Cuối tuần, một người trúng Vietlott hơn 52 tỷ đồng',
+        'Một người trúng Vietlott hơn 52 tỷ đồng',
+      ],
+      lx
+    );
+    expect(label).toContain('trúng vietlott 52 tỷ đồng');
+  });
+
+  it('uses the event name shared by the titles', () => {
+    expect(
+      eventLabelFromTexts(
+        [
+          "Thưởng thức trà chanh miễn phí, chọn tour du lịch 'may đo' tại Ngày của Phở",
+          'Cà phê Robusta níu chân khách đến Ngày của Phở',
+          'Ngày của Phở đâu chỉ có mỗi phở, còn có sắc màu OCOP và thực phẩm tiện lợi',
+        ],
+        lx
+      )
+    ).toBe('ngày của phở');
+  });
+
+  it('keeps a person name with the action', () => {
+    expect(
+      eventLabelFromTexts(
+        [
+          'Tăng Duy Tân cầu hôn Bùi Bích Phương',
+          "Tăng Duy Tân cầu hôn Bích Phương: 'Sau bao ngày cố gắng đã có danh phận'",
+          'Phản ứng của Bích Phương khi Tăng Duy Tân cầu hôn',
+        ],
+        lx
+      )
+    ).toBe('tăng duy tân cầu hôn');
+  });
+
+  it('caps the label length for identical long titles', () => {
+    const t = 'Lãi suất BIDV mới nhất ngày 13/12: Gửi tiết kiệm 100 triệu đồng nhận được bao nhiêu tiền lãi?';
+    const label = eventLabelFromTexts([t, t], lx);
+    expect(label).not.toBeNull();
+    expect(label!.split(' ').length).toBeLessThanOrEqual(8);
+    expect(label).toContain('lãi suất bidv');
+  });
+
+  it('returns null when the titles share no multi-syllable phrase', () => {
+    expect(eventLabelFromTexts(['Giá xăng tăng mạnh', 'Đội tuyển thắng đậm'], lx)).toBeNull();
+  });
+});
