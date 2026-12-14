@@ -45,6 +45,40 @@ describe('eventLabelFromTexts', () => {
     ).toBe('tăng duy tân cầu hôn');
   });
 
+  it('adds the shared names when the phrase has no subject', () => {
+    const label = eventLabelFromTexts(
+      [
+        'Bích Phương - Tăng Duy Tân: Mối tình lệch 6 tuổi, 2 năm yêu kín tiếng',
+        '2 năm yêu kín tiếng của Tăng Duy Tân và Bích Phương',
+      ],
+      lx
+    );
+    expect(label).toContain('2 năm yêu kín tiếng');
+    expect(label).toContain('tăng duy tân');
+    expect(label).toContain('bích phương');
+  });
+
+  // 2026-11-12 eval: "một: triển lãm bát thương", "usd: nước ngoài của doanh nghiệp lên".
+  it('only prefixes subject names of 2-4 syllables and trims trailing verbs', () => {
+    const a = eventLabelFromTexts(
+      [
+        'Nghệ thuật góp tiếng nói về bình đẳng giới qua triển lãm "Một bát thương"',
+        'Khai mạc triển lãm "Một bát thương": Diễn đàn kết nối',
+      ],
+      lx
+    );
+    expect(a).not.toMatch(/^một:/);
+    const b = eventLabelFromTexts(
+      [
+        'Nâng hạn mức vay nước ngoài của doanh nghiệp lên tối đa 10 tỷ USD',
+        'Nâng hạn mức vay thương mại nước ngoài của doanh nghiệp lên 10 tỉ USD',
+      ],
+      lx
+    );
+    expect(b).not.toMatch(/^usd:/);
+    expect(b).not.toMatch(/ lên$/);
+  });
+
   it('caps the label length for identical long titles', () => {
     const t = 'Lãi suất BIDV mới nhất ngày 13/12: Gửi tiết kiệm 100 triệu đồng nhận được bao nhiêu tiền lãi?';
     const label = eventLabelFromTexts([t, t], lx);

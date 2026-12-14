@@ -8,14 +8,14 @@ export interface Token {
 // Clause breaks: same as the legacy extractor plus '|' (YouTube titles). A '.'
 // only breaks a clause when it ends a sentence (followed by whitespace/end), so
 // internal dots survive inside tokens ("a.p", "1.5").
-const CLAUSE_BREAK = /[!?:;\n|]|\.(?=\s|$)/;
+export const CLAUSE_BREAK = /[!?:;\n|]|\.(?=\s|$)/;
 const ALL_CAPS_RATIO = 0.6;
 
-function cleanToken(raw: string): string {
+export function cleanToken(raw: string): string {
   return raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
-function isCapitalized(t: string): boolean {
+export function isCapitalized(t: string): boolean {
   return /^\p{Lu}/u.test(t);
 }
 
@@ -52,12 +52,17 @@ function isTitleCase(tokens: string[]): boolean {
   return lower / lettered.length <= TITLE_CASE_MAX_LOWER_RATIO;
 }
 
+// Whether capitalization in this clause can signal a proper noun at all.
+export function hasNameSignal(tokens: string[]): boolean {
+  return !isMostlyUpper(tokens) && !isTitleCase(tokens);
+}
+
 function segmentClause(raw: string, lexicon: Lexicon): Token[] {
   const orig = raw.split(/\s+/).map(cleanToken).filter(Boolean);
   const out: Token[] = [];
   if (orig.length === 0) return out;
   const lower = orig.map((t) => t.normalize('NFC').toLowerCase());
-  const detectEntities = !isMostlyUpper(orig) && !isTitleCase(orig);
+  const detectEntities = hasNameSignal(orig);
 
   // Mark entity runs (a clause's first word never starts a run; digits may continue one).
   const entityEnd = new Map<number, number>(); // start index -> exclusive end

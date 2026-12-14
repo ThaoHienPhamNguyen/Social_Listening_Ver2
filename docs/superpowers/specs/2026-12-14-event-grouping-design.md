@@ -37,6 +37,11 @@ Thêm một bước **gom sự kiện** vào `KeywordPipeline.run`, ngay sau bư
 3. **Gán lại:** mọi văn bản trong nhóm nhận keyword `[tên nhóm]`. Các keyword phụ của nhóm không còn thành trend riêng. Văn bản không thuộc nhóm nào giữ nguyên keyword như hiện nay.
 4. Sau đó **canonicalize như cũ** để giữ tên ổn định qua các lần chạy và các ngày.
 
+**Bổ sung 2026-12-14 (người dùng đồng ý sau khi xem kết quả đánh giá):**
+- **Nối qua tên riêng chung** (`name-anchors.ts`): hai văn bản giống nghĩa (cosine ≥ `EVENT_THRESHOLD`) cũng được nối nếu cùng nhắc một tên riêng, như "Tăng Duy Tân" hay "Ngày của Phở", kể cả khi không có keyword chung. Tên riêng đọc từ chữ viết hoa: bỏ qua cụm Viết Hoa Từng Chữ và VIẾT HOA TOÀN BỘ, chữ "của" được phép nằm giữa tên, và bỏ hư từ mở đầu câu ("Đến Ngày của Phở"). Chỉ dùng tên **từ 3 âm tiết trở lên**, vì tên 2 chữ thường là tỉnh hoặc thành phố ("Lạng Sơn" từng nối tin nghệ thuật với tin du lịch). Tên nào xuất hiện ở quá 3% số văn bản (tối thiểu 8) cũng bị bỏ, vì quá phổ biến (ví dụ "Việt Nam").
+- **Tên nhóm luôn có chủ thể:** nếu cụm được chọn không chứa tên riêng nào mà các bài trong nhóm cùng nhắc, ghép tối đa 2 tên (mỗi tên 2–4 âm tiết) vào đầu, ví dụ `bích phương, tăng duy tân: 2 năm yêu kín tiếng`.
+- Kết quả trên dữ liệu thật: nhóm Tăng Duy Tân và Bích Phương gom được 9 bài, nhóm Ngày của Phở gom được 5 bài (trước đó là 3).
+
 `EVENT_THRESHOLD` nằm trong `config.ts`, chốt bằng bước đánh giá. Áp dụng cho mọi nguồn dùng pipeline (RSS, YouTube, Threads, Facebook).
 
 ## 4. Đánh giá

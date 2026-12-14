@@ -81,6 +81,21 @@ describe('groupEvents', () => {
     expect(fallback.groups).toEqual([{ label: '52 tỷ đồng', members: [0, 1] }]);
   });
 
+  it('links similar texts that share a name anchor even without a shared keyword', async () => {
+    const r = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: A }), {
+      anchorsPerText: [['tăng duy tân'], ['tăng duy tân']],
+    });
+    expect(r.groups).toHaveLength(1);
+    expect(r.groups[0].members).toEqual([0, 1]);
+  });
+
+  it('does not link on a shared anchor when below threshold', async () => {
+    const r = await groupEvents(['t0', 't1'], [['x'], ['y']], new FakeEmbedder({ t0: A, t1: B }), {
+      anchorsPerText: [['tăng duy tân'], ['tăng duy tân']],
+    });
+    expect(r.groups).toEqual([]);
+  });
+
   it('embeds texts in one call', async () => {
     const e = new FakeEmbedder({ t0: A, t1: A });
     await groupEvents(['t0', 't1'], [['x'], ['x']], e);

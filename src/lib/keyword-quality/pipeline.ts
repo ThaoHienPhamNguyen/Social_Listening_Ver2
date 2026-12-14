@@ -8,6 +8,7 @@ import { selectKeywords } from './select.js';
 import { canonicalize } from './canonicalize.js';
 import { groupEvents, type EventGroup } from './group-events.js';
 import { eventLabelFromTexts } from './event-label.js';
+import { buildAnchors } from './name-anchors.js';
 import { MAX_TOPICS_PER_TEXT } from './config.js';
 
 export type PipelineTier = 'full' | 'dictionary-only' | 'legacy-regex';
@@ -140,7 +141,11 @@ export class KeywordPipeline {
         members.some((m) => segment(texts[m], lexicon).some((clause) => clause.some((t) => t.isEntity && t.text === k)));
       const labelFromMembers = (members: number[]): string | null =>
         eventLabelFromTexts(members.map((m) => texts[m]), lexicon);
-      const grouped = await groupEvents(texts, selected, embedder, { isNameLike, labelFromMembers });
+      const grouped = await groupEvents(texts, selected, embedder, {
+        isNameLike,
+        labelFromMembers,
+        anchorsPerText: buildAnchors(texts),
+      });
       let existing: string[] = [];
       try {
         existing = (await this.deps.recentKeywords?.(source)) ?? [];

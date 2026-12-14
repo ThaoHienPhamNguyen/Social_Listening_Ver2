@@ -1,6 +1,7 @@
 import { STOP_WORDS } from '../keyword-extractor.js';
 import type { Lexicon } from './lexicon.js';
 import { segment } from './segmenter.js';
+import { nameRuns } from './name-anchors.js';
 
 // Event group labels built from the member texts themselves (user decision
 // 2026-12-14): a label should say what happened AND the detail ("trúng
@@ -19,7 +20,11 @@ const MIN_LABEL_SYLLABLES = 2;
 // Filler words dropped from inside a label ("trúng vietlott hơn 52 tỷ đồng").
 const INTERIOR_FILLER = new Set(['hơn', 'một', 'khoảng']);
 // Words a label must not start or end with.
-const EDGE_WORDS = new Set([...STOP_WORDS, 'hơn', 'một', 'khoảng', 'khi', 'đến', 'tại', 'ở', 'còn', 'được']);
+const EDGE_WORDS = new Set([
+  ...STOP_WORDS,
+  'hơn', 'một', 'khoảng', 'khi', 'đến', 'tại', 'ở', 'còn', 'được',
+  'cùng', 'lên', 'xuống', 'tới', 'gây',
+]);
 
 function syllables(words: string[]): number {
   return words.reduce((n, w) => n + w.split(' ').length, 0);
@@ -73,5 +78,31 @@ export function eventLabelFromTexts(texts: string[], lexicon: Lexicon): string |
     const pick = { label: tidied.join(' '), syl, share: members.size, start };
     if (!best || better(pick, best)) best = pick;
   }
-  return best?.label ?? null;
+  return best ? withSubject(best.label, texts) : null;
+}
+
+// A label must say WHO or WHAT (user decision 2026-12-14): "2 năm yêu kín
+// tiếng" alone doesn't. When the label contains none of the names the member
+// texts share, prefix the most shared ones.
+const MAX_SUBJECT_NAMES = 2;
+// 1-syllable runs are quoted words or units ("Một", "USD", "AI"); very long
+// runs are lists of brands. Neither reads as a subject.
+const SUBJECT_MIN_SYLLABLES = 2;
+const SUBJECT_MAX_SYLLABLES = 4;
+
+function withSubject(label: string, texts: string[]): string {
+  const counts = new Map<string, number>(); // Map order = first appearance
+  for (const text of texts) {
+    for (const name of nameRuns(text)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const shared = [...counts].filter(([name, n]) => {
+    const syl = name.split(' ').length;
+    return n >= 2 && syl >= SUBJECT_MIN_SYLLABLES && syl <= SUBJECT_MAX_SYLLABLES;
+  });
+  if (shared.length === 0 || shared.some(([name]) => label.includes(name))) return label;
+  const names = shared
+    .sort((a, b) => b[1] - a[1]) // stable: ties keep first appearance
+    .slice(0, MAX_SUBJECT_NAMES)
+    .map(([name]) => name);
+  return `${names.join(', ')}: ${label}`;
 }

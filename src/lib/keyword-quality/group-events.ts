@@ -12,6 +12,9 @@ export interface GroupEventsOptions {
   // Builds a label from the member texts themselves (event-label.ts); when it
   // returns null the label falls back to choosing among selected keywords.
   labelFromMembers?: (memberIndices: number[]) => string | null;
+  // Proper names per text (name-anchors.ts). Two similar texts sharing one
+  // link even without a shared selected keyword (user decision 2026-12-14).
+  anchorsPerText?: string[][];
 }
 
 export async function groupEvents(
@@ -28,6 +31,7 @@ export async function groupEvents(
 
   const vectors = await embedder.embed(texts);
   const sets = topicsPerText.map((t) => new Set(t));
+  const anchors = opts.anchorsPerText?.map((a) => new Set(a));
 
   const parent = texts.map((_, i) => i);
   const find = (x: number): number => {
@@ -49,6 +53,7 @@ export async function groupEvents(
           break;
         }
       }
+      if (!shares && anchors) shares = [...anchors[i]].some((a) => anchors[j].has(a));
       if (shares && cosine(vectors[i], vectors[j]) >= threshold) {
         parent[find(i)] = find(j);
       }
