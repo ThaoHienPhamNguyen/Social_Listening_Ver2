@@ -146,14 +146,19 @@ async function evalDate(date: string, repo: SupabaseArticleRepository, client: S
   lines.push('', '_Caveat: the boundary-alignment heuristic only checks that a keyword starts/ends on lexicon token boundaries in its source titles. It does not detect truncated or clause-like phrases (e.g. "lợi nhuận sau 9"), and can misflag valid ones. Read the clause-tail row and the top-20 table instead._', '', `Boundary misalignments, legacy: ${fragLegacy.fragments.join(', ') || '—'}`, '', `Boundary misalignments, new: ${fragNew.fragments.join(', ') || '—'}`, '');
 
   lines.push('## (d) Event groups', '');
-  const eventGroups = (pipeline.lastEventGroups?.groups ?? [])
-    .filter((g) => g.members.length >= 3)
-    .sort((a, b) => b.members.length - a.members.length)
-    .slice(0, 25);
-  if (eventGroups.length === 0) lines.push('_No groups with 3+ members._', '');
-  for (const g of eventGroups) {
+  const allGroups = pipeline.lastEventGroups?.groups ?? [];
+  const bigGroups = allGroups.filter((g) => g.members.length >= 3).sort((a, b) => b.members.length - a.members.length);
+  const pairGroups = allGroups.filter((g) => g.members.length === 2);
+  lines.push(`Total groups: ${allGroups.length} (${bigGroups.length} with 3+ members, ${pairGroups.length} pairs)`, '');
+  if (bigGroups.length === 0) lines.push('_No groups with 3+ members._', '');
+  for (const g of bigGroups) {
     lines.push(`### ${g.label} (${g.members.length} articles)`, '');
     for (const m of g.members.slice(0, 8)) lines.push(`- ${titles[m]}`);
+    lines.push('');
+  }
+  if (pairGroups.length > 0) {
+    lines.push('### 2-member groups', '');
+    for (const g of pairGroups) lines.push(`- **${g.label}**: ${g.members.map((m) => titles[m]).join(' | ')}`);
     lines.push('');
   }
 

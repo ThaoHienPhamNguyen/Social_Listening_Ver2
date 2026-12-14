@@ -13,6 +13,7 @@ import type { DiscoverySource } from './lib/discovery-source';
 import type { CandidateClassifier } from './lib/candidate-classifier';
 import { ingestAllDiscoverySources } from './discovery-ingest';
 import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
+import { isFormatOnlyKeyword } from './lib/youtube-title';
 import { recentKeywordsFrom } from './lib/keyword-quality/recent-keywords';
 
 async function main() {
@@ -43,7 +44,7 @@ async function main() {
       ai: openaiApiKey ? new OpenAiTopicExtractor(openaiApiKey) : undefined,
       recentKeywords,
     });
-    youtubeKeywordPipeline = new KeywordPipeline({ recentKeywords });
+    youtubeKeywordPipeline = new KeywordPipeline({ recentKeywords, ignoreKeyword: isFormatOnlyKeyword });
   }
 
   const sources: DiscoverySource[] = [

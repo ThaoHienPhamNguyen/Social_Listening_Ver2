@@ -107,6 +107,53 @@ describe('KeywordPipeline', () => {
     expect(r.topicsPerText).toEqual([[label], [label], [label]]);
   });
 
+  it('ignoreKeyword removes keywords before grouping so they cannot link texts', async () => {
+    const a = 'Karaoke tăng trưởng tài chính';
+    const b = 'Karaoke lãi suất ngân hàng';
+    const v = vectorsFor([a, b], { 'tăng trưởng': deg(30), 'tài chính': deg(-30), 'lãi suất': deg(60), 'ngân hàng': deg(-60), 'tăng trưởng tài chính': deg(20), 'lãi suất ngân hàng': deg(-20) });
+    const mk = (ignoreKeyword?: (k: string) => boolean) =>
+      new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder(v), recentKeywords: async () => [], ignoreKeyword });
+    const base = mk();
+    const r0 = await base.run('youtube', [a, b]);
+    expect(base.lastEventGroups?.groups).toHaveLength(1);
+    expect(r0.topicsPerText[0]).toEqual(r0.topicsPerText[1]);
+
+    const p = mk((k) => k === 'karaoke');
+    const r = await p.run('youtube', [a, b]);
+    expect(r.tier).toBe('full');
+    expect(p.lastEventGroups?.groups).toEqual([]);
+    expect(r.topicsPerText[0].length).toBeGreaterThan(0);
+    expect(r.topicsPerText[1].length).toBeGreaterThan(0);
+    expect(r.topicsPerText[0]).not.toEqual(r.topicsPerText[1]);
+    for (const t of r.topicsPerText) for (const k of t) expect(k).not.toBe('karaoke');
+  });
+
+  it('lastEventGroups is an empty list for an empty full-tier run', async () => {
+    const p = new KeywordPipeline({ lexicon: lx, embedder: new FakeEmbedder({}) });
+    await p.run('rss', []);
+    expect(p.lastEventGroups).toEqual({ source: 'rss', groups: [] });
+  });
+
+  it('lastEventGroups resets to null when a later run degrades', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const texts = [T, `${T} hôm nay`];
+    let broken = false;
+    const inner = new FakeEmbedder(vectorsFor(texts));
+    const embedder = {
+      embed: async (t: string[]): Promise<Float32Array[]> => {
+        if (broken) throw new Error('model down');
+        return inner.embed(t);
+      },
+    };
+    const p = new KeywordPipeline({ lexicon: lx, embedder, recentKeywords: async () => [] });
+    await p.run('rss', texts);
+    expect(p.lastEventGroups).not.toBeNull();
+    broken = true;
+    const r = await p.run('rss', texts);
+    expect(r.tier).toBe('dictionary-only');
+    expect(p.lastEventGroups).toBeNull();
+  });
+
   it('dictionary-only tier does not group', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const bad = {

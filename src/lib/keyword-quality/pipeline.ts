@@ -17,6 +17,8 @@ export interface KeywordPipelineDeps {
   ai?: TopicExtractor;
   recentKeywords?: (source: string) => Promise<string[]>;
   aiChunkSize?: number;
+  /** Selected keywords matching this are dropped before grouping/canonicalizing. */
+  ignoreKeyword?: (keyword: string) => boolean;
 }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -87,7 +89,10 @@ export class KeywordPipeline {
 
   async run(source: string, texts: string[]): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
     this.lastEventGroups = null;
-    if (texts.length === 0) return { topicsPerText: [], tier: 'full' };
+    if (texts.length === 0) {
+      this.lastEventGroups = { source, groups: [] };
+      return { topicsPerText: [], tier: 'full' };
+    }
 
     let lexicon: Lexicon;
     let candidates: string[][];
@@ -126,7 +131,9 @@ export class KeywordPipeline {
 
     try {
       const embedder = this.getEmbedder();
-      const selected = await selectKeywords(texts, merged, embedder);
+      const selectedAll = await selectKeywords(texts, merged, embedder);
+      const ignore = this.deps.ignoreKeyword;
+      const selected = ignore ? selectedAll.map((ks) => ks.filter((k) => !ignore(k))) : selectedAll;
       const isNameLike = (k: string, members: number[]): boolean =>
         /\d/.test(k) ||
         members.some((m) => segment(texts[m], lexicon).some((clause) => clause.some((t) => t.isEntity && t.text === k)));
