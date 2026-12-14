@@ -21,18 +21,43 @@ const ANCHOR_MIN_MAX_DF = 8;
 // "Gia Lai") that many unrelated stories mention; on 2026-11-12 it linked an
 // art show with a tourism plan. Only longer names identify one event.
 const ANCHOR_MIN_SYLLABLES = 3;
+// Long names that are still mentioned in countless unrelated stories; leaders'
+// names are left to the stricter anchor-only threshold in group-events.ts.
+const ANCHOR_STOPLIST = new Set(['hồ chí minh', 'thành phố hồ chí minh', 'tp hồ chí minh', 'việt nam', 'hà nội']);
 
-export function nameRuns(text: string): string[] {
-  const out: string[] = [];
-  const add = (words: string[]) => {
-    const name = words.join(' ').normalize('NFC').toLowerCase();
-    if (!out.includes(name)) out.push(name);
+// Names separated by a dash, spaced ("Bích Phương - Tăng Duy Tân") or not
+// ("Bích Phương-Tăng Duy Tân", a letter then a capital).
+const NAME_DASH = /\s[-–—]\s|(?<=\p{L})[-–—](?=\p{Lu})/u;
+// A raw token ending in a comma ends a name list item ("Hà Nội, Đà Nẵng").
+const ENDS_WITH_COMMA = /,[^\p{L}\p{N}]*$/u;
+
+interface NameRun {
+  name: string;
+  // The run began at its clause's first word, where a capital is positional
+  // ("Người Hà Nội đổ xô…"), so on its own it is no evidence of a name.
+  positional: boolean;
+}
+
+function scanNameRuns(input: string): NameRun[] {
+  const text = input.normalize('NFC');
+  const out: NameRun[] = [];
+  const add = (words: string[], positional: boolean) => {
+    out.push({ name: words.join(' ').toLowerCase(), positional });
   };
-  // A dash between names ("Bích Phương - Tăng Duy Tân") separates them too.
   for (const clause of text.split(CLAUSE_BREAK)) {
-    for (const part of clause.split(/\s[-–—]\s/)) {
-      const tokens = part.split(/\s+/).map(cleanToken).filter(Boolean);
-      if (tokens.length === 0 || !hasNameSignal(tokens)) continue;
+    let clauseStart = true;
+    for (const part of clause.split(NAME_DASH)) {
+      const raw: string[] = [];
+      for (const t of part.split(/\s+/)) {
+        if (cleanToken(t) !== '') raw.push(t);
+        // A detached comma ("Hà Nội , Đà Nẵng") still ends the token before it.
+        else if (t.includes(',') && raw.length > 0) raw[raw.length - 1] += ',';
+      }
+      const tokens = raw.map(cleanToken);
+      if (tokens.length === 0) continue;
+      const atClauseStart = clauseStart;
+      clauseStart = false;
+      if (!hasNameSignal(tokens)) continue;
       let i = 0;
       while (i < tokens.length) {
         if (!isCapitalized(tokens[i])) {
@@ -41,20 +66,26 @@ export function nameRuns(text: string): string[] {
         }
         const start = i;
         let end = i + 1;
-        while (end < tokens.length) {
+        while (end < tokens.length && !ENDS_WITH_COMMA.test(raw[end - 1])) {
           if (isCapitalized(tokens[end])) end++;
-          else if (NAME_BRIDGE.has(tokens[end]) && end + 1 < tokens.length && isCapitalized(tokens[end + 1])) end += 2;
+          else if (
+            NAME_BRIDGE.has(tokens[end]) &&
+            !ENDS_WITH_COMMA.test(raw[end]) &&
+            end + 1 < tokens.length &&
+            isCapitalized(tokens[end + 1])
+          ) end += 2;
           else break;
         }
         const run = tokens.slice(start, end);
-        if (start > 0) add(run);
-        // At the start of a clause the first capital is positional. A leading
+        const positional = atClauseStart && start === 0;
+        if (start > 0) add(run, positional);
+        // At the start of a part the first capital is positional. A leading
         // function word is dropped ("Đến Ngày của Phở" -> "ngày của phở");
         // otherwise the run counts only as a multi-word name ("Bích Phương").
         else if (SENTENCE_OPENERS.has(run[0].toLowerCase())) {
-          if (run.length >= 2) add(run.slice(1));
+          if (run.length >= 2) add(run.slice(1), positional);
         } else if (run.length >= 2) {
-          add(run);
+          add(run, positional);
         }
         i = end;
       }
@@ -63,13 +94,25 @@ export function nameRuns(text: string): string[] {
   return out;
 }
 
+export function nameRuns(text: string): string[] {
+  return [...new Set(scanNameRuns(text).map((r) => r.name))];
+}
+
 export function buildAnchors(texts: string[]): string[][] {
-  const runs = texts.map(nameRuns);
+  const scanned = texts.map(scanNameRuns);
+  const runs = scanned.map((s) => [...new Set(s.map((r) => r.name))]);
   const df = new Map<string, number>();
   for (const r of runs) for (const n of r) df.set(n, (df.get(n) ?? 0) + 1);
+  const nonPositional = new Set(scanned.flat().filter((r) => !r.positional).map((r) => r.name));
   const maxDf = Math.max(ANCHOR_MIN_MAX_DF, Math.ceil(texts.length * ANCHOR_MAX_SHARE_RATIO));
   return runs.map((r) => r.filter((n) => {
     const count = df.get(n) ?? 0;
-    return count >= 2 && count <= maxDf && n.split(' ').length >= ANCHOR_MIN_SYLLABLES;
+    return (
+      count >= 2 &&
+      count <= maxDf &&
+      n.split(' ').length >= ANCHOR_MIN_SYLLABLES &&
+      nonPositional.has(n) &&
+      !ANCHOR_STOPLIST.has(n)
+    );
   }));
 }

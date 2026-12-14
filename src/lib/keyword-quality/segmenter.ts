@@ -124,7 +124,9 @@ function segmentClause(raw: string, lexicon: Lexicon): Token[] {
 }
 
 export function segment(text: string, lexicon: Lexicon): Token[][] {
+  // NFC first: cleanToken would strip a trailing NFD combining mark ("Phở").
   return text
+    .normalize('NFC')
     .split(CLAUSE_BREAK)
     .map((clause) => segmentClause(clause, lexicon))
     .filter((c) => c.length > 0);

@@ -25,4 +25,8 @@ describe('segment', () => {
     expect(toks[1].isEntity).toBe(true);
     expect(toks[0].isEntity).toBe(false);
   });
+  it('segments NFD-encoded text the same as NFC', () => {
+    const t = 'Khách đến Ngày của Phở, lãi suất ngân hàng giảm';
+    expect(segment(t.normalize('NFD'), lx)).toEqual(segment(t, lx));
+  });
 });

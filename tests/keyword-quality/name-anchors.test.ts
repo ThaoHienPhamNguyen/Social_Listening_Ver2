@@ -24,6 +24,19 @@ describe('nameRuns', () => {
     expect(nameRuns('Tuyệt Phẩm Bolero Siêu Ngọt Ngào Làm Cả Xóm Phê')).toEqual([]);
     expect(nameRuns('3 PHẢI 6 ĐỪNG QUÂN A.P')).toEqual([]);
   });
+
+  it('ends a name at a comma', () => {
+    expect(nameRuns('Bích Phương, Tăng Duy Tân dự lễ trao giải')).toEqual(['bích phương', 'tăng duy tân']);
+    expect(nameRuns('Mưa lớn ở Hà Nội, Đà Nẵng và TP.HCM')).not.toContain('hà nội đà nẵng');
+  });
+
+  it('splits names joined by an unspaced dash', () => {
+    expect(nameRuns('Bích Phương-Tăng Duy Tân công khai chuyện tình')).toEqual(['bích phương', 'tăng duy tân']);
+  });
+
+  it('reads NFD-encoded text the same as NFC', () => {
+    expect(nameRuns('Đến Ngày của Phở 2026, người dân hào hứng'.normalize('NFD'))).toContain('ngày của phở');
+  });
 });
 
 describe('buildAnchors', () => {
@@ -51,5 +64,40 @@ describe('buildAnchors', () => {
     ]);
     expect(anchors[0]).toEqual([]);
     expect(anchors[2]).toEqual(['ngày của phở']);
+  });
+
+  // "Người Hà Nội đổ xô…": the first word is capitalized only by position, so
+  // "người hà nội" is not a name unless it also appears mid-sentence.
+  it('needs a name to occur at least once away from the start of a clause', () => {
+    const anchors = buildAnchors([
+      'Người Hà Nội đổ xô đi ngắm hoa sưa',
+      'Người Hà Nội xếp hàng mua bánh trung thu',
+      'Mưa Hà Nội kéo dài suốt đêm',
+      'Mưa Hà Nội gây ngập nhiều tuyến phố',
+    ]);
+    expect(anchors).toEqual([[], [], [], []]);
+  });
+
+  it('keeps a positional name that also occurs mid-sentence', () => {
+    const anchors = buildAnchors([
+      'Tăng Duy Tân cầu hôn Bích Phương',
+      'Phản ứng của Bích Phương khi Tăng Duy Tân cầu hôn',
+      'Ngày của Phở đâu chỉ có mỗi phở',
+      'Cà phê Robusta níu chân khách đến Ngày của Phở',
+    ]);
+    expect(anchors[0]).toEqual(['tăng duy tân']);
+    expect(anchors[2]).toEqual(['ngày của phở']);
+  });
+
+  it('never anchors on very common place names', () => {
+    const anchors = buildAnchors([
+      'Hội nghị tại Thành phố Hồ Chí Minh hôm nay',
+      'Triển lãm mở cửa ở Thành phố Hồ Chí Minh',
+      'Lễ hội lớn ở Hồ Chí Minh',
+      'Tuần lễ thời trang ở Hồ Chí Minh',
+      'Giải chạy ở TP Hồ Chí Minh',
+      'Chợ phiên ở TP Hồ Chí Minh',
+    ]);
+    expect(anchors.flat()).toEqual([]);
   });
 });
