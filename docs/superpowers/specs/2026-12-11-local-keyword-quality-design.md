@@ -139,3 +139,17 @@ Production 2026-12-14 shortlisted "vàng sắp", "nhưng nhà đất", "bảo v�
 - opens on a number and has ≤4 syllables ("20 chuyến bay", "2027 nghe").
 
 Eval on 2026-12-14 RSS (440 titles): amount phrases gone from the top 20; "giá vàng thế giới giảm" became the top group (9 articles).
+
+### General fragment rules (2026-12-15, same day)
+
+User asked for general rules instead of one-off word lists. Root causes found and fixed:
+
+- **Tone-mark placement** (`tone-marks.ts`): the word list is mostly old style ("văn hoá", "khoẻ"), titles new style ("văn hóa"), so common words were never matched and split ("màu văn hóa"). Lexicon and input are both mapped to new style.
+- **Double-encoded HTML entities**: `decodeHtmlEntities` now decodes until stable, and the pipeline decodes its input (stored titles held "&apos;", producing "việt nam&apos").
+- **Name detection splitting words** (`segmenter.ts`): a lone capitalized syllable that forms a dictionary word with a neighbour is not a name ("Điểm đến Di sản"); a clause-initial capitalized word joins a name starting right after it unless it is an opener/title ("Lâm Đồng", not "Ông Trump").
+- **Predicate words** (`candidates.ts`): candidates containing negation/modal words (không, chưa, cần, muốn, phải, có thể…) are subject+predicate fragments ("song hye kyo không ngờ"); nouns like "không gian", "cần sa" excepted. "bị" is an edge word.
+- **Corpus boundary check** (`generateCandidatesForTexts`): a phrase that in all of its 2+ occurrences sits next to the same word is a piece of the longer phrase and is dropped in favour of it.
+- **Event labels** (`event-label.ts`): after the contiguous shared phrase, append in order any word that ≥ half the members use later in the same clause (skipping time/date words), so 8 gold articles get "giá vàng giảm" rather than "giá vàng".
+- Added "điểm đến", "việt nam" to the word-list supplement.
+
+Eval 2026-12-14: "giá vàng giảm" is the top keyword (13 articles); residual fragments from the screenshot are gone.

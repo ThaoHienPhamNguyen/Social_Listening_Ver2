@@ -2,7 +2,7 @@ import type { TopicExtractor } from '../topic-extractor.js';
 import { extractKeywords } from '../keyword-extractor.js';
 import { loadLexicon, type Lexicon } from './lexicon.js';
 import { segment } from './segmenter.js';
-import { generateCandidates } from './candidates.js';
+import { generateCandidatesForTexts } from './candidates.js';
 import { TransformersEmbedder, type Embedder } from './embedder.js';
 import { selectKeywords } from './select.js';
 import { canonicalize } from './canonicalize.js';
@@ -10,6 +10,7 @@ import { groupEvents, type EventGroup } from './group-events.js';
 import { eventLabelFromTexts } from './event-label.js';
 import { buildAnchors } from './name-anchors.js';
 import { MAX_TOPICS_PER_TEXT } from './config.js';
+import { decodeHtmlEntities } from '../decode-html-entities.js';
 
 export type PipelineTier = 'full' | 'dictionary-only' | 'legacy-regex';
 
@@ -91,7 +92,9 @@ export class KeywordPipeline {
     return out;
   }
 
-  async run(source: string, texts: string[]): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
+  async run(source: string, rawTexts: string[]): Promise<{ topicsPerText: string[][]; tier: PipelineTier }> {
+    // Stored titles can still hold entities from double-encoded feeds ("&apos;").
+    const texts = rawTexts.map(decodeHtmlEntities);
     this.lastEventGroups = null;
     if (texts.length === 0) {
       this.lastEventGroups = { source, groups: [] };
@@ -103,7 +106,7 @@ export class KeywordPipeline {
     try {
       const lx = this.deps.lexicon;
       lexicon = typeof lx === 'function' ? lx() : (lx ?? loadLexicon());
-      candidates = texts.map((t) => generateCandidates(t, lexicon));
+      candidates = generateCandidatesForTexts(texts, lexicon);
     } catch (e) {
       const msg = `${source}: lexicon unavailable, using legacy regex (${errMsg(e)})`;
       this.degradations.push(msg);

@@ -9,5 +9,13 @@ import { decodeHTML } from 'entities';
  * extraction with fragments like "ecirc"/"igrave".
  */
 export function decodeHtmlEntities(text: string): string {
-  return decodeHTML(text);
+  // Some feeds double-encode ("&amp;apos;" -> "&apos;" after one pass —
+  // seen 2026-12-14), so decode until nothing changes (bounded).
+  let out = text;
+  for (let i = 0; i < 3; i++) {
+    const next = decodeHTML(out);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
 }

@@ -16,4 +16,8 @@ describe('decodeHtmlEntities', () => {
     const result = decodeHtmlEntities('Giá vàng tăng mạnh');
     expect(result).toBe('Giá vàng tăng mạnh');
   });
+  // Production 2026-12-14: "&amp;apos;" left "&apos;" in titles and keywords ("việt nam&apos").
+  it('decodes double-encoded entities', () => {
+    expect(decodeHtmlEntities('&amp;apos;Thanh âm Việt Nam&amp;apos; T&amp;amp;T')).toBe("'Thanh âm Việt Nam' T&T");
+  });
 });

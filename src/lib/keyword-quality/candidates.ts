@@ -14,7 +14,7 @@ const BARE_NUMBER = /^\d+(?:[.,/]\d+)*%?$/;
 // around them, so a candidate starting or ending on one was cut mid-clause
 // ("nhưng nhà đất", "vàng sắp" — production 2026-12-14).
 const EDGE_FUNCTION_WORDS = new Set([
-  'nhưng', 'mà', 'hay', 'hoặc', 'vì', 'nếu', 'sắp', 'vẫn', 'cũng', 'đang', 'vừa', 'rất', 'đều',
+  'nhưng', 'mà', 'hay', 'hoặc', 'vì', 'nếu', 'sắp', 'vẫn', 'cũng', 'đang', 'vừa', 'rất', 'đều', 'bị',
 ]);
 
 // Money/quantity words. An amount ("1,8 tỷ đồng", "hơn 52 tỉ") says how
@@ -67,6 +67,31 @@ function isAmountFragment(window: Token[]): boolean {
   return true;
 }
 
+// Negation and modal words open a predicate, so a candidate holding one is
+// a subject cut mid-sentence ("song hye kyo không ngờ", "doanh nghiệp cần
+// bỏ"). Checked on each token's first syllable so the lexicon's compounds
+// ("không ngờ", "chưa từng") are caught too; nouns that merely start with
+// one of these syllables are listed in PREDICATE_START_NOUNS.
+const PREDICATE_START_SYLLABLES = new Set([
+  'không', 'chưa', 'chẳng', 'chả', 'cần', 'muốn', 'phải', 'hãy', 'đừng', 'nỡ',
+]);
+const PREDICATE_START_NOUNS = new Set([
+  'không gian', 'không khí', 'không quân', 'không lưu', 'không phận', 'không trung', 'không ảnh',
+  'cần sa', 'cần cẩu', 'cần câu', 'cần trục', 'phải chăng',
+]);
+
+const PREDICATE_WORDS = new Set(['có thể', 'không thể', 'cần phải', 'nên']);
+
+function hasPredicateWord(window: Token[]): boolean {
+  return window.some(
+    (t) =>
+      PREDICATE_WORDS.has(t.text) ||
+      (!t.isEntity &&
+      PREDICATE_START_SYLLABLES.has(t.text.split(' ')[0]) &&
+      !PREDICATE_START_NOUNS.has(t.text))
+  );
+}
+
 function isClauseFragment(window: Token[]): boolean {
   if (window.length < 2) return false;
   for (let i = 1; i < window.length - 1; i++) {
@@ -84,6 +109,7 @@ function isValid(window: Token[]): boolean {
   if (STOP_WORDS.has(first) || STOP_WORDS.has(last)) return false;
   if (EDGE_FUNCTION_WORDS.has(first) || EDGE_FUNCTION_WORDS.has(last)) return false;
   if (isAmountFragment(window)) return false;
+  if (hasPredicateWord(window)) return false;
   // A short phrase opening on a count ("20 chuyến bay", "3 năm trạm",
   // "2027 nghe") is a headline fragment; a long one can still name an event
   // ("80 năm ngày toàn quốc kháng chiến").
@@ -95,21 +121,67 @@ function isValid(window: Token[]): boolean {
   return !isClauseFragment(window);
 }
 
-export function generateCandidates(text: string, lexicon: Lexicon): string[] {
+interface Occurrence {
+  phrase: string;
+  /** The valid candidate one token longer on the left/right, if any. */
+  leftExtension: string | null;
+  rightExtension: string | null;
+}
+
+const phraseOf = (window: Token[]) => window.map((t) => t.text).join(' ');
+
+function validExtension(clause: Token[], start: number, end: number): string | null {
+  if (start < 0 || end > clause.length || end - start > MAX_CANDIDATE_WORDS) return null;
+  const window = clause.slice(start, end);
+  return isValid(window) ? phraseOf(window) : null;
+}
+
+function candidateOccurrences(text: string, lexicon: Lexicon): Occurrence[] {
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: Occurrence[] = [];
   for (const clause of segment(text, lexicon)) {
     for (let i = 0; i < clause.length; i++) {
       for (let n = 1; n <= MAX_CANDIDATE_WORDS && i + n <= clause.length; n++) {
         const window = clause.slice(i, i + n);
         if (!isValid(window)) continue;
-        const phrase = window.map((t) => t.text).join(' ');
+        const phrase = phraseOf(window);
         if (seen.has(phrase)) continue;
         seen.add(phrase);
-        out.push(phrase);
+        out.push({
+          phrase,
+          leftExtension: validExtension(clause, i - 1, i + n),
+          rightExtension: validExtension(clause, i, i + n + 1),
+        });
         if (out.length >= MAX_CANDIDATES_PER_TEXT) return out;
       }
     }
   }
   return out;
+}
+
+export function generateCandidates(text: string, lexicon: Lexicon): string[] {
+  return candidateOccurrences(text, lexicon).map((o) => o.phrase);
+}
+
+// Corpus-level boundary check: a phrase that, every time it occurs (in 2+
+// texts), sits next to the same word is a piece of a longer phrase ("màu văn
+// hóa" always inside "sắc màu văn hóa" — production 2026-12-14). It is
+// dropped in favour of that longer phrase, which is a candidate too. Phrases
+// seen once are left alone: one occurrence says nothing about boundaries.
+export function generateCandidatesForTexts(texts: string[], lexicon: Lexicon): string[][] {
+  const perText = texts.map((t) => candidateOccurrences(t, lexicon));
+  const byPhrase = new Map<string, Occurrence[]>();
+  for (const occ of perText.flat()) {
+    const list = byPhrase.get(occ.phrase) ?? [];
+    list.push(occ);
+    byPhrase.set(occ.phrase, list);
+  }
+  const embedded = new Set<string>();
+  for (const [phrase, occs] of byPhrase) {
+    if (occs.length < 2) continue;
+    const sameSide = (pick: (o: Occurrence) => string | null) =>
+      occs.every((o) => pick(o) !== null && pick(o) === pick(occs[0]));
+    if (sameSide((o) => o.leftExtension) || sameSide((o) => o.rightExtension)) embedded.add(phrase);
+  }
+  return perText.map((occs) => occs.map((o) => o.phrase).filter((p) => !embedded.has(p)));
 }

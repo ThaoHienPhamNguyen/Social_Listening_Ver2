@@ -104,7 +104,85 @@ export function eventLabelFromTexts(texts: string[], lexicon: Lexicon): string |
     const pick = { label: tidied.join(' '), syl, share: members.size, start };
     if (!best || better(pick, best)) best = pick;
   }
-  return best ? withSubject(best.label, texts) : null;
+  if (!best) return null;
+  return withSubject(extendWithSharedWords(best.label, texts, lexicon, minShare), texts);
+}
+
+// Time words say when, not what; extending with them gives the daily
+// "giá vàng hôm nay" instead of the trend.
+const TIME_WORDS = new Set(['hôm nay', 'hôm qua', 'mới nhất', 'sáng', 'trưa', 'chiều', 'tối', 'đêm', 'nay']);
+
+// The contiguous label can be just the subject when members word the rest
+// differently: 8 gold articles share only "giá vàng", yet 5 go on to say
+// "giảm" a few words later ("giá vàng thế giới giảm", "giá vàng trong nước,
+// quốc tế cùng giảm" — 2026-12-14). Append, in order, a word that at least
+// minShare members use after the label in the same clause, as long as it is
+// not simply the next word everywhere (that phrase was already on offer).
+function extendWithSharedWords(label: string, texts: string[], lexicon: Lexicon, minShare: number): string {
+  const labelSyllables = label.split(' ');
+  // Per member: the first clause holding the label, as segmented words, and
+  // the word index just past the label.
+  let places: { words: string[]; end: number }[] = [];
+  for (const text of texts) {
+    for (const clause of segment(text, lexicon)) {
+      const words = clause.map((t) => t.text);
+      const end = wordIndexAfter(words, labelSyllables);
+      if (end >= 0) {
+        places.push({ words, end });
+        break;
+      }
+    }
+  }
+  const result = [label];
+  let syl = labelSyllables.length;
+  for (;;) {
+    const support = new Map<string, { n: number; gapped: boolean }>();
+    for (const { words, end } of places) {
+      const seen = new Set<string>();
+      for (let i = end; i < words.length; i++) {
+        const w = words[i];
+        if (seen.has(w)) continue;
+        seen.add(w);
+        const s = support.get(w) ?? { n: 0, gapped: false };
+        s.n += 1;
+        s.gapped ||= i > end;
+        support.set(w, s);
+      }
+    }
+    let pick: string | null = null;
+    let pickN = 0;
+    for (const [w, { n, gapped }] of support) {
+      if (n < minShare || !gapped || n <= pickN || result.includes(w)) continue;
+      if (EDGE_WORDS.has(w) || DATE_WORDS.has(w) || TIME_WORDS.has(w) || DATE_TOKEN.test(w) || isNumber(w)) continue;
+      pick = w;
+      pickN = n;
+    }
+    if (!pick || syl + pick.split(' ').length > MAX_LABEL_SYLLABLES) break;
+    result.push(pick);
+    syl += pick.split(' ').length;
+    places = places
+      .map(({ words, end }) => ({ words, end: words.indexOf(pick!, end) + 1 }))
+      .filter((p) => p.end > 0);
+  }
+  return result.join(' ');
+}
+
+// Index of the word just past a contiguous occurrence of the label's
+// syllables that ends on a word boundary, or -1.
+function wordIndexAfter(words: string[], labelSyllables: string[]): number {
+  const syllables = words.map((w) => w.split(' '));
+  for (let start = 0; start < words.length; start++) {
+    let k = 0;
+    let i = start;
+    while (i < words.length && k < labelSyllables.length) {
+      const ws = syllables[i];
+      if (!ws.every((x, j) => labelSyllables[k + j] === x)) break;
+      k += ws.length;
+      i++;
+    }
+    if (k === labelSyllables.length) return i;
+  }
+  return -1;
 }
 
 // A label must say WHO or WHAT (user decision 2026-12-14): "2 năm yêu kín

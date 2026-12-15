@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MAX_WORD_SYLLABLES } from './config';
+import { normalizeToneMarks } from './tone-marks';
 
 export interface Lexicon {
   has(word: string): boolean;
@@ -8,7 +9,7 @@ export interface Lexicon {
 }
 
 function normalize(word: string): string {
-  return word.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+  return normalizeToneMarks(word).toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
 export function buildLexicon(words: Iterable<string>): Lexicon {

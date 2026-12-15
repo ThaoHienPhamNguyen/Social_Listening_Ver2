@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildLexicon } from '../../src/lib/keyword-quality/lexicon';
-import { generateCandidates } from '../../src/lib/keyword-quality/candidates';
+import { generateCandidates, generateCandidatesForTexts } from '../../src/lib/keyword-quality/candidates';
 
 const lx = buildLexicon(['nhà đầu tư', 'tăng trưởng', 'tài chính', 'lãi suất', 'giảm', 'ngân hàng', 'tiếp tục']);
 
@@ -116,5 +116,42 @@ describe('generateCandidates', () => {
     const lx4 = buildLexicon(['chuyến bay', 'toàn quốc kháng chiến']);
     expect(generateCandidates('Hủy 20 chuyến bay', lx4)).not.toContain('20 chuyến bay');
     expect(generateCandidates('Kỷ niệm 80 năm toàn quốc kháng chiến', lx4)).toContain('80 năm toàn quốc kháng chiến');
+  });
+  // Production 2026-12-14: "song hye kyo không ngờ", a subject cut mid-predicate.
+  it('drops candidates holding a negation or modal word, but keeps nouns that start with one', () => {
+    const lx5 = buildLexicon(['không ngờ', 'không gian', 'doanh nghiệp', 'du lịch']);
+    const c = generateCandidates('Tình cũ của Song Hye Kyo không ngờ có ngày này', lx5);
+    expect(c).toContain('song hye kyo');
+    expect(c.some((p) => p.includes('không ngờ'))).toBe(false);
+    const d = generateCandidates('Doanh nghiệp cần bỏ rào cản cho không gian du lịch', lx5);
+    expect(d).not.toContain('doanh nghiệp cần bỏ');
+    expect(d).toContain('không gian du lịch');
+    const lx8 = buildLexicon(['nợ xấu', 'ngân hàng', 'có thể', 'đạt đỉnh', 'phó tổng giám đốc', 'sa thải']);
+    const e = generateCandidates('Nợ xấu ngân hàng có thể đạt đỉnh, phó tổng giám đốc bị sa thải', lx8);
+    for (const bad of ['ngân hàng có thể', 'phó tổng giám đốc bị', 'bị sa thải']) expect(e).not.toContain(bad);
+    expect(e).toContain('nợ xấu ngân hàng');
+    expect(e).toContain('sa thải');
+  });
+});
+
+describe('generateCandidatesForTexts', () => {
+  // Production 2026-12-14: "màu văn hóa" came only from "Sắc màu văn hóa ...".
+  it('drops a phrase that always sits next to the same word, keeping the longer phrase', () => {
+    const lx6 = buildLexicon(['sắc', 'màu', 'văn hóa', 'triển lãm', 'lễ hội', 'dân gian']);
+    const [a, b] = generateCandidatesForTexts(
+      ['Triển lãm sắc màu văn hóa ASEAN', 'Sắc màu văn hóa dân gian tại lễ hội'],
+      lx6
+    );
+    for (const c of [a, b]) {
+      expect(c).not.toContain('màu văn hóa');
+      expect(c).toContain('sắc màu văn hóa');
+    }
+  });
+  it('keeps a repeated phrase whose neighbours differ, and leaves one-off phrases alone', () => {
+    const lx7 = buildLexicon(['giá vàng', 'thế giới', 'trong nước', 'tăng', 'giảm']);
+    const [a, b] = generateCandidatesForTexts(['Giá vàng thế giới giảm', 'Giá vàng trong nước tăng'], lx7);
+    expect(a).toContain('giá vàng');
+    expect(b).toContain('giá vàng');
+    expect(a).toContain('thế giới');
   });
 });

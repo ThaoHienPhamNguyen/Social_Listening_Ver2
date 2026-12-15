@@ -29,4 +29,17 @@ describe('segment', () => {
     const t = 'Khách đến Ngày của Phở, lãi suất ngân hàng giảm';
     expect(segment(t.normalize('NFD'), lx)).toEqual(segment(t, lx));
   });
+  // Production 2026-12-14: Title Case "Di sản" mid-headline gave "điểm đến di".
+  it('does not treat a lone capitalized syllable as a name when it forms a dictionary word', () => {
+    const lx = buildLexicon(['điểm đến', 'di sản', 'vinh danh', 'hàng đầu']);
+    const texts = segment('Việt Nam được vinh danh Điểm đến Di sản hàng đầu', lx).flat().map((t) => t.text);
+    expect(texts).toContain('di sản');
+    expect(texts).toContain('điểm đến');
+  });
+  // Production 2026-12-15: the word list writes "văn hoá", titles "văn hóa".
+  it('matches dictionary words whatever the tone-mark placement', () => {
+    const lx = buildLexicon(['văn hoá', 'sắc màu', 'khoẻ mạnh']);
+    const texts = segment('Sắc màu văn hóa và sức khỏe mạnh', lx).flat().map((t) => t.text);
+    expect(texts).toContain('văn hóa');
+  });
 });

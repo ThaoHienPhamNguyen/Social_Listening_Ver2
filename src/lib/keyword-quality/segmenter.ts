@@ -1,4 +1,6 @@
 import type { Lexicon } from './lexicon';
+import { normalizeToneMarks } from './tone-marks';
+import { STOP_WORDS } from '../keyword-extractor';
 
 export interface Token {
   text: string;
@@ -57,6 +59,13 @@ export function hasNameSignal(tokens: string[]): boolean {
   return !isMostlyUpper(tokens) && !isTitleCase(tokens);
 }
 
+// Clause-initial words that are not part of a following name.
+const CLAUSE_OPENERS = new Set([
+  ...STOP_WORDS,
+  'đến', 'tại', 'khi', 'sau', 'trước', 'giữa', 'trong', 'ngoài', 'ở', 'nhưng', 'vì', 'nếu', 'dù',
+  'ông', 'bà', 'anh', 'chị', 'cô', 'chú', 'em', 'bé', 'cháu', 'cụ', 'nữ', 'nam', 'tỉnh', 'thành', 'phố', 'quận', 'huyện', 'xã', 'phường',
+]);
+
 function segmentClause(raw: string, lexicon: Lexicon): Token[] {
   const orig = raw.split(/\s+/).map(cleanToken).filter(Boolean);
   const out: Token[] = [];
@@ -81,6 +90,41 @@ function segmentClause(raw: string, lexicon: Lexicon): Token[] {
   }
 
   const maxLen = lexicon.maxWordSyllables;
+
+  // A clause's first word is capitalized by position, so it never starts a run
+  // above; but when the next word starts one, the first word is usually the
+  // name's first syllable ("Lâm Đồng phát triển..." gave "đồng phát triển du
+  // lịch" — production 2026-12-14). Joined unless the first word is an opener
+  // or title ("Ông Trump", "Tại Hà Nội") or opens a dictionary word.
+  const runFromSecond = entityEnd.get(1);
+  if (
+    runFromSecond !== undefined &&
+    isCapitalized(orig[0]) &&
+    !CLAUSE_OPENERS.has(lower[0]) &&
+    ![...Array(Math.max(0, Math.min(maxLen, orig.length) - 1)).keys()].some((k) =>
+      lexicon.has(lower.slice(0, k + 2).join(' '))
+    )
+  ) {
+    entityEnd.delete(1);
+    entityEnd.set(0, runFromSecond);
+  }
+
+  // A lone capitalized syllable that forms a dictionary word with its
+  // neighbour is a capitalized common word, not a name ("Điểm đến Di sản":
+  // "Di" + "sản" — production 2026-12-14 gave "điểm đến di"). Multi-syllable
+  // runs are kept: they are almost always real names.
+  for (const [st, e] of [...entityEnd]) {
+    if (e - st !== 1) continue;
+    for (let l = 2; l <= maxLen; l++) {
+      const spans = [st - l + 1, st].some(
+        (j) => j >= 0 && j + l <= orig.length && lexicon.has(lower.slice(j, j + l).join(' '))
+      );
+      if (spans) {
+        entityEnd.delete(st);
+        break;
+      }
+    }
+  }
 
   // A lexicon word starting at the clause's first token takes precedence over an
   // entity run beginning inside it (title-case "Ngân Hàng Nhà Nước").
@@ -125,8 +169,8 @@ function segmentClause(raw: string, lexicon: Lexicon): Token[] {
 
 export function segment(text: string, lexicon: Lexicon): Token[][] {
   // NFC first: cleanToken would strip a trailing NFD combining mark ("Phở").
-  return text
-    .normalize('NFC')
+  // Tone placement is unified too (see tone-marks.ts).
+  return normalizeToneMarks(text)
     .split(CLAUSE_BREAK)
     .map((clause) => segmentClause(clause, lexicon))
     .filter((c) => c.length > 0);
