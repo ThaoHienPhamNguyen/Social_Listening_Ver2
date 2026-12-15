@@ -267,6 +267,19 @@ describe('KeywordPipeline', () => {
       expect(r.topicsPerText[0]).toEqual(['giá vàng miếng']);
     });
 
+    // Production 2026-12-15: names stored by runs before the fragment filters
+    // existed kept pulling clean keywords back onto themselves.
+    it('never reuses a stored name that fails the fragment filters, however long', async () => {
+      const e = new FakeEmbedder(vectors({ 'giá vàng': deg(5), 'giá vàng miếng': deg(9), 'giá vàng 6 triệu tỷ đồng': deg(5) }));
+      const p = new KeywordPipeline({
+        lexicon: lxg,
+        embedder: e,
+        recentKeywords: async () => ['giá vàng 6 triệu tỷ đồng', 'giá vàng miếng'],
+      });
+      const r = await p.run('rss', [text]);
+      expect(r.topicsPerText[0]).not.toContain('giá vàng 6 triệu tỷ đồng');
+    });
+
     it("keeps history names that this run's AI phrases returned", async () => {
       const ai = new FakeTopicExtractor();
       ai.topicsByText[text] = ['vàng miếng sjc'];

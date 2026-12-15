@@ -2,7 +2,7 @@ import type { TopicExtractor } from '../topic-extractor.js';
 import { extractKeywords } from '../keyword-extractor.js';
 import { loadLexicon, type Lexicon } from './lexicon.js';
 import { segment } from './segmenter.js';
-import { generateCandidatesForTexts } from './candidates.js';
+import { generateCandidatesForTexts, isTopicPhrase } from './candidates.js';
 import { TransformersEmbedder, type Embedder } from './embedder.js';
 import { selectKeywords } from './select.js';
 import { canonicalize } from './canonicalize.js';
@@ -164,8 +164,13 @@ export class KeywordPipeline {
       // like one (4+ syllables, or "subject: phrase") is kept too; otherwise an
       // event's name would flip from day to day. Legacy fragments are 2 syllables.
       const pool = new Set(merged.flat());
+      // Stored names must also pass today's fragment filters: names written
+      // before a filter existed ("6 triệu tỷ đồng", 2026-12-15) would otherwise
+      // keep pulling new, clean keywords back onto themselves.
+      const passesFilters = (k: string): boolean => isTopicPhrase(k.split(': ').pop()!, lexicon);
       const reusable = (k: string): boolean =>
-        pool.has(k) || k.split(/\s+/).length >= EVENT_LABEL_MIN_HISTORY_SYLLABLES || k.includes(': ');
+        (pool.has(k) || k.split(/\s+/).length >= EVENT_LABEL_MIN_HISTORY_SYLLABLES || k.includes(': ')) &&
+        passesFilters(k);
       const topicsPerText = await canonicalize(grouped.topicsPerText, existing.filter(reusable), embedder);
       this.lastEventGroups = { source, groups: grouped.groups };
       return { topicsPerText, tier: 'full' };
