@@ -22,6 +22,17 @@ export class FakeArticleRepository implements ArticleRepository {
     return { error: null };
   }
 
+  /** Set to simulate a batch write failure — upsertArticles returns this as {error} without mutating. */
+  public upsertArticlesError: string | null = null;
+  public upsertArticlesCalls = 0;
+
+  async upsertArticles(articles: Partial<Article>[]) {
+    this.upsertArticlesCalls += 1;
+    if (this.upsertArticlesError) return { error: this.upsertArticlesError };
+    for (const article of articles) await this.upsertArticle(article);
+    return { error: null };
+  }
+
   async getPendingArticles(limit: number, maxAttempts: number): Promise<PendingArticle[]> {
     if (this.getPendingArticlesError) {
       throw new Error(this.getPendingArticlesError);

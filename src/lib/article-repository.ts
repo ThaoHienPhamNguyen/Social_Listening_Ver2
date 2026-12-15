@@ -18,6 +18,8 @@ export interface RecentArticleTitle {
 
 export interface ArticleRepository {
   upsertArticle(article: Partial<Article>): Promise<{ error: string | null }>;
+  /** One write for many articles; rows whose url already exists are skipped. */
+  upsertArticles(articles: Partial<Article>[]): Promise<{ error: string | null }>;
   /** Throws if the underlying query fails — a caller should not treat a
    *  thrown error the same as "nothing pending". */
   getPendingArticles(limit: number, maxAttempts: number): Promise<PendingArticle[]>;
@@ -35,6 +37,14 @@ export class SupabaseArticleRepository implements ArticleRepository {
     const { error } = await this.client
       .from('articles')
       .upsert(article, { onConflict: 'url', ignoreDuplicates: true });
+    return { error: error?.message ?? null };
+  }
+
+  async upsertArticles(articles: Partial<Article>[]) {
+    if (articles.length === 0) return { error: null };
+    const { error } = await this.client
+      .from('articles')
+      .upsert(articles, { onConflict: 'url', ignoreDuplicates: true });
     return { error: error?.message ?? null };
   }
 

@@ -83,6 +83,37 @@ describe('ingestSource', () => {
     expect(repo.articles[0].url).toBe('https://example.com/good');
   });
 
+  // Production 2026-12-14: one write per article made `npm run ingest` take ~18 min.
+  it('writes all of a feed\'s articles in a single batch', async () => {
+    const repo = new FakeArticleRepository();
+    const fetcher = fakeFetcher([
+      { link: 'https://example.com/1', title: 'Bài 1' },
+      { link: 'https://example.com/2', title: 'Bài 2' },
+      { link: 'https://example.com/3', title: 'Bài 3' },
+    ]);
+
+    const result = await ingestSource(source, { fetcher, repo });
+
+    expect(repo.upsertArticlesCalls).toBe(1);
+    expect(result.upserted).toBe(3);
+    expect(repo.articles).toHaveLength(3);
+  });
+
+  it('falls back to per-article writes when the batch write fails', async () => {
+    const repo = new FakeArticleRepository();
+    repo.upsertArticlesError = 'batch rejected';
+    const fetcher = fakeFetcher([
+      { link: 'https://example.com/1', title: 'Bài 1' },
+      { link: 'https://example.com/2', title: 'Bài 2' },
+    ]);
+
+    const result = await ingestSource(source, { fetcher, repo });
+
+    expect(result.errors).toEqual([]);
+    expect(result.upserted).toBe(2);
+    expect(repo.articles.map((a) => a.url)).toEqual(['https://example.com/1', 'https://example.com/2']);
+  });
+
   it('records an error and returns early when the feed fetch throws', async () => {
     const repo = new FakeArticleRepository();
     const fetcher: FeedFetcher = {
