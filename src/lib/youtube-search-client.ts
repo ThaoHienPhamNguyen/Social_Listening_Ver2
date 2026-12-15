@@ -1,5 +1,5 @@
 export interface YouTubeSearchResultItem {
-  snippet?: { title?: string; tags?: string[] };
+  snippet?: { title?: string; description?: string; tags?: string[] };
   statistics?: { viewCount?: string };
 }
 

@@ -106,6 +106,31 @@ describe('YouTubeTrendingSource', () => {
     expect(candidates.find((c) => c.keyword === 'lãi suất')).toBeDefined();
   });
 
+  // Production 2026-12-14: a "du lịch" search returned viral skits ("bạn thân
+  // khác giới", "cưới đòi hoãn") that were then tagged as travel.
+  it('keeps a seeded video only if its title or description matches the seed category', async () => {
+    forbidDirectFetch();
+    const searchClient: YouTubeSearchClient = {
+      searchByKeyword: async (keyword) =>
+        keyword === 'du lịch'
+          ? [
+              { snippet: { title: 'Bạn thân khác giới, cưới đòi hoãn', description: 'Phim ngắn #dulich #xuhuong' }, statistics: { viewCount: '900' } },
+              { snippet: { title: 'Một ngày làm hướng dẫn viên du lịch' }, statistics: { viewCount: '100' } },
+              { snippet: { title: 'Lục Xuân: thành phố một con đường', description: 'Khám phá điểm đến mới ở Vân Nam' }, statistics: { viewCount: '50' } },
+            ]
+          : [],
+    };
+    const run = vi.fn(async (_s: string, texts: string[]) => ({
+      topicsPerText: texts.map((t) => [t.toLowerCase()]),
+      tier: 'full' as const,
+    }));
+    const source = new YouTubeTrendingSource(searchClient, { run });
+
+    await source.fetchCandidates();
+
+    expect(run.mock.calls[0][1]).toEqual(['Một ngày làm hướng dẫn viên du lịch', 'Lục Xuân: thành phố một con đường']);
+  });
+
   it('drops videos whose title is not Vietnamese', async () => {
     forbidDirectFetch();
     const searchClient: YouTubeSearchClient = {
@@ -163,7 +188,7 @@ describe('YouTubeTrendingSource with pipeline', () => {
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) =>
         keyword === 'âm nhạc'
-          ? [{ snippet: { title: 'Sơn Tùng ra mắt teaser' }, statistics: { viewCount: '100' } }]
+          ? [{ snippet: { title: 'Ca sĩ Sơn Tùng ra mắt teaser' }, statistics: { viewCount: '100' } }]
           : [],
     };
     const run = vi.fn(async () => ({

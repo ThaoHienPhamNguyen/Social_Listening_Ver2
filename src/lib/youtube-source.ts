@@ -6,6 +6,7 @@ import { youtubeSeedKeywords } from '../../config/categories.config';
 import type { YouTubeSearchClient } from './youtube-search-client';
 import type { KeywordPipeline } from './keyword-quality/pipeline';
 import { cleanYouTubeTitle, isFormatOnlyKeyword, isVietnameseTitle } from './youtube-title';
+import { matchCategories } from './match-categories';
 
 const MAX_MERGED_CANDIDATES = 200;
 
@@ -76,12 +77,25 @@ export class YouTubeTrendingSource implements DiscoverySource {
           console.error(`YouTube seed search failed for "${seed}" (${category}): ${(err as Error).message}`);
           continue;
         }
-        const videos = items.filter((v) => isVietnameseTitle(v.snippet?.title ?? ''));
+        const videos = items.filter(
+          (v) => isVietnameseTitle(v.snippet?.title ?? '') && matchesCategory(v, category)
+        );
         groups.push({ category, videos });
       }
     }
     return groups;
   }
+}
+
+// A seed search ranked by view count also returns viral videos that only
+// touch the seed through a hashtag or tag (2026-12-14: "du lịch" returned
+// skits like "bạn thân khác giới"). Keep a video for a category only if its
+// own title or description uses one of that category's keywords; hashtags
+// are stripped first so "#dulich #xuhuong" doesn't count.
+function matchesCategory(video: YouTubeVideoItem, category: Category): boolean {
+  const title = video.snippet?.title ?? '';
+  const description = (video.snippet?.description ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ');
+  return matchCategories(`${title}\n${description}`).includes(category);
 }
 
 interface SeedGroup {

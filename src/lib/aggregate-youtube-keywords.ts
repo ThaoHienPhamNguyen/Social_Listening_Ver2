@@ -3,7 +3,7 @@ import { capCandidates } from './cap-candidates';
 import type { RawCandidate } from '../types';
 
 export interface YouTubeVideoItem {
-  snippet?: { title?: string; tags?: string[] };
+  snippet?: { title?: string; description?: string; tags?: string[] };
   statistics?: { viewCount?: string };
 }
 
