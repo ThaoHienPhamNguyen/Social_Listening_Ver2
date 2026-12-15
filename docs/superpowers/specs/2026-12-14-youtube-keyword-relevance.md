@@ -25,3 +25,7 @@ Keyword YouTube trên dashboard phần lớn vô nghĩa hoặc lạc đề. Ví 
 - Video tiếng Việt không dấu bị bỏ. Chấp nhận được, vì đây là nhóm sinh ra nhiều keyword vụn nhất.
 - Quota YouTube API giảm khoảng 1 đơn vị mỗi lần chạy, do không còn gọi `mostPopular`.
 - Đường dự phòng khi tắt `KEYWORD_PIPELINE` cũng không còn dùng danh sách thịnh hành, và cũng lọc tiêu đề tiếng Việt. Ở đường này tag vẫn được dùng như cũ, qua `aggregateYouTubeKeywords`.
+
+## 2026-12-15: title-only, whole-word category check
+
+The 2026-12-14 check (title + hashtag-stripped description, substring match) still let skits through on 2026-12-15 ("tổng tài khóa thẻ", "bỏ mặc đám cưới đi" tagged du_lich): channel descriptions carry boilerplate that mentions travel. Substring matching also made "sao vàng" / "nhạc vàng" count as finance. Now a seeded video is kept only if its **title** contains one of the category's `categoryKeywords` as whole words, and "vàng" preceded by a non-gold word (nhạc, sao, bóng, cúp…) does not count as finance unless another finance keyword is present. Trade-off: fewer YouTube videos per run; the ones kept are on-topic.

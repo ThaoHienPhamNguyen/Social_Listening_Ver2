@@ -2,11 +2,10 @@ import type { DiscoverySource } from './discovery-source';
 import type { Category, RawCandidate } from '../types';
 import { aggregateYouTubeKeywords, type YouTubeVideoItem } from './aggregate-youtube-keywords';
 import { capCandidates } from './cap-candidates';
-import { youtubeSeedKeywords } from '../../config/categories.config';
 import type { YouTubeSearchClient } from './youtube-search-client';
 import type { KeywordPipeline } from './keyword-quality/pipeline';
 import { cleanYouTubeTitle, isFormatOnlyKeyword, isVietnameseTitle } from './youtube-title';
-import { matchCategories } from './match-categories';
+import { categoryKeywords, youtubeSeedKeywords } from '../../config/categories.config';
 
 const MAX_MERGED_CANDIDATES = 200;
 
@@ -88,14 +87,23 @@ export class YouTubeTrendingSource implements DiscoverySource {
 }
 
 // A seed search ranked by view count also returns viral videos that only
-// touch the seed through a hashtag or tag (2026-12-14: "du lịch" returned
-// skits like "bạn thân khác giới"). Keep a video for a category only if its
-// own title or description uses one of that category's keywords; hashtags
-// are stripped first so "#dulich #xuhuong" doesn't count.
+// touch the seed through tags or a boilerplate description (2026-12-14/15:
+// "du lịch" returned skits like "bạn thân khác giới", "tổng tài khóa thẻ",
+// whose channel descriptions mention travel). Keep a video for a category
+// only if its TITLE uses one of that category's keywords as whole words —
+// substring matching also let "sao vàng" / "nhạc vàng" count as finance.
 function matchesCategory(video: YouTubeVideoItem, category: Category): boolean {
-  const title = video.snippet?.title ?? '';
-  const description = (video.snippet?.description ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ');
-  return matchCategories(`${title}\n${description}`).includes(category);
+  const title = ` ${cleanYouTubeTitle(video.snippet?.title ?? '').toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return categoryKeywords[category].some((kw) => title.includes(` ${kw.toLowerCase()} `)) && !isFalseFinanceGold(title, category);
+}
+
+// "vàng" is finance only as gold, not as a colour or in "nhạc vàng" (bolero),
+// "sao vàng", "bóng vàng", "cúp vàng", "mắt vàng".
+const NON_FINANCE_GOLD = / (nhạc|sao|bóng|cúp|giọng|mắt|chuông|tim|ngôi|hoa|giờ|mùa|lá|cá|chim|màu|thời) vàng /;
+function isFalseFinanceGold(title: string, category: Category): boolean {
+  if (category !== 'tai_chinh') return false;
+  const otherFinance = categoryKeywords.tai_chinh.some((kw) => kw !== 'vàng' && title.includes(` ${kw} `));
+  return !otherFinance && NON_FINANCE_GOLD.test(title);
 }
 
 interface SeedGroup {

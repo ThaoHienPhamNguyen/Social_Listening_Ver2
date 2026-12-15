@@ -106,15 +106,15 @@ describe('YouTubeTrendingSource', () => {
     expect(candidates.find((c) => c.keyword === 'lãi suất')).toBeDefined();
   });
 
-  // Production 2026-12-14: a "du lịch" search returned viral skits ("bạn thân
-  // khác giới", "cưới đòi hoãn") that were then tagged as travel.
-  it('keeps a seeded video only if its title or description matches the seed category', async () => {
+  // Production 2026-12-14/15: a "du lịch" search returned viral skits ("bạn thân
+  // khác giới", "tổng tài khóa thẻ") whose channel descriptions mention travel.
+  it('keeps a seeded video only if its title matches the seed category', async () => {
     forbidDirectFetch();
     const searchClient: YouTubeSearchClient = {
       searchByKeyword: async (keyword) =>
         keyword === 'du lịch'
           ? [
-              { snippet: { title: 'Bạn thân khác giới, cưới đòi hoãn', description: 'Phim ngắn #dulich #xuhuong' }, statistics: { viewCount: '900' } },
+              { snippet: { title: 'Bạn thân khác giới, cưới đòi hoãn', description: 'Kênh hài, du lịch, review #dulich' }, statistics: { viewCount: '900' } },
               { snippet: { title: 'Một ngày làm hướng dẫn viên du lịch' }, statistics: { viewCount: '100' } },
               { snippet: { title: 'Lục Xuân: thành phố một con đường', description: 'Khám phá điểm đến mới ở Vân Nam' }, statistics: { viewCount: '50' } },
             ]
@@ -128,7 +128,30 @@ describe('YouTubeTrendingSource', () => {
 
     await source.fetchCandidates();
 
-    expect(run.mock.calls[0][1]).toEqual(['Một ngày làm hướng dẫn viên du lịch', 'Lục Xuân: thành phố một con đường']);
+    expect(run.mock.calls[0][1]).toEqual(['Một ngày làm hướng dẫn viên du lịch']);
+  });
+
+  it('does not count "vàng" as finance in sao vàng / nhạc vàng titles', async () => {
+    forbidDirectFetch();
+    const searchClient: YouTubeSearchClient = {
+      searchByKeyword: async (keyword) =>
+        keyword === 'tài chính'
+          ? [
+              { snippet: { title: 'Tăng vì sao vàng của làng hài' }, statistics: { viewCount: '900' } },
+              { snippet: { title: 'Nhạc vàng bolero tuyển chọn' }, statistics: { viewCount: '800' } },
+              { snippet: { title: 'Giá vàng hôm nay tăng mạnh' }, statistics: { viewCount: '100' } },
+            ]
+          : [],
+    };
+    const run = vi.fn(async (_s: string, texts: string[]) => ({
+      topicsPerText: texts.map((t) => [t.toLowerCase()]),
+      tier: 'full' as const,
+    }));
+    const source = new YouTubeTrendingSource(searchClient, { run });
+
+    await source.fetchCandidates();
+
+    expect(run.mock.calls[0][1]).toEqual(['Giá vàng hôm nay tăng mạnh']);
   });
 
   it('drops videos whose title is not Vietnamese', async () => {
