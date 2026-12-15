@@ -17,6 +17,9 @@ export interface DiscoveryIngestResult {
   fetched: number;
   upserted: number;
   errors: string[];
+  /** Optional AI step failures (OpenAI classification). The candidates are
+   *  still written, so these are warnings, not job failures. */
+  aiWarnings: string[];
 }
 
 // One upsert call per chunk instead of one per candidate. Each source is
@@ -49,7 +52,7 @@ export async function ingestDiscoverySource(
   deps: DiscoveryIngestDeps
 ): Promise<DiscoveryIngestResult> {
   const now = deps.now ?? (() => new Date());
-  const result: DiscoveryIngestResult = { source: source.name, fetched: 0, upserted: 0, errors: [] };
+  const result: DiscoveryIngestResult = { source: source.name, fetched: 0, upserted: 0, errors: [], aiWarnings: [] };
   const date = now().toISOString().slice(0, 10);
 
   let candidates;
@@ -102,7 +105,7 @@ export async function ingestDiscoverySource(
         // written with whatever category_hint they already had (possibly
         // still empty), same isolation principle as the fetch/upsert failure
         // handling elsewhere in this function.
-        result.errors.push(`classification failed: ${(err as Error).message}`);
+        result.aiWarnings.push(`classification failed: ${(err as Error).message}`);
       }
     }
   }

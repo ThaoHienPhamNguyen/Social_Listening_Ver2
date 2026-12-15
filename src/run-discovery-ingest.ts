@@ -74,6 +74,9 @@ async function main() {
       hasErrors = true;
       r.errors.forEach((e) => console.error(`  - ${e}`));
     }
+    // OpenAI is optional (out of credit / no access since 2026-11): its
+    // failures show as warnings so a red run means real data loss.
+    r.aiWarnings.forEach((w) => console.log(`::warning::[${r.source}] ${w}`));
   }
 
   const degradations = [keywordPipeline, youtubeKeywordPipeline].flatMap((p) => p?.degradations ?? []);

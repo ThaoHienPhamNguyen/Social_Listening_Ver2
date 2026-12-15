@@ -27,7 +27,7 @@ describe('ingestDiscoverySource', () => {
 
     const result = await ingestDiscoverySource(source, { repo, now: () => new Date('2026-08-21T09:00:00Z') });
 
-    expect(result).toEqual({ source: 'google_trends', fetched: 1, upserted: 1, errors: [] });
+    expect(result).toEqual({ source: 'google_trends', fetched: 1, upserted: 1, errors: [], aiWarnings: [] });
     expect(repo.candidates).toHaveLength(1);
     expect(repo.candidates[0]).toMatchObject({
       source: 'google_trends',
@@ -64,7 +64,7 @@ describe('ingestDiscoverySource', () => {
 
     const result = await ingestDiscoverySource(source, { repo, now: () => new Date('2026-08-21T09:00:00Z') });
 
-    expect(result).toEqual({ source: 'rss', fetched: 3, upserted: 3, errors: [] });
+    expect(result).toEqual({ source: 'rss', fetched: 3, upserted: 3, errors: [], aiWarnings: [] });
     expect(repo.upsertCandidatesCallSizes).toEqual([3]);
   });
 
@@ -182,7 +182,7 @@ describe('ingestDiscoverySource', () => {
     });
 
     expect(repo.candidates[0].category_hint).toEqual([]);
-    expect(result.errors.some((e) => e.includes('openai timeout'))).toBe(true);
+    expect(result.aiWarnings.some((e) => e.includes('openai timeout'))).toBe(true);
     expect(result.upserted).toBe(1);
   });
 
@@ -285,7 +285,7 @@ describe('ingestDiscoverySource', () => {
     });
 
     expect(callCount).toBe(2);
-    expect(result.errors.some((e) => e.includes('This operation was aborted'))).toBe(true);
+    expect(result.aiWarnings.some((e) => e.includes('This operation was aborted'))).toBe(true);
     // First 50 (the failed chunk) stay uncategorized; the second chunk (10 more) got classified.
     const secondChunkKeyword = repo.candidates.find((c) => c.keyword === 'keyword50')!;
     expect(secondChunkKeyword.category_hint).toEqual(['tai_chinh']);

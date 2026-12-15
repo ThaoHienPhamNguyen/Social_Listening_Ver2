@@ -49,7 +49,7 @@ describe('summarizeTopics', () => {
 
     const result = await summarizeTopics(deps);
 
-    expect(result).toEqual({ evaluated: 1, summarized: 1, errors: [] });
+    expect(result).toEqual({ evaluated: 1, summarized: 1, errors: [], aiWarnings: [] });
     expect(deps.candidateRepo.candidates[0].summary).toBe('Giá vàng SJC tăng mạnh trong ngày.');
     expect(deps.summarizer.calls[0]).toEqual([
       { keyword: 'vàng', texts: ['Giá vàng tăng mạnh. Vàng SJC tăng 2 triệu đồng/lượng.'] },
@@ -123,7 +123,7 @@ describe('summarizeTopics', () => {
 
     const result = await summarizeTopics(deps);
 
-    expect(result).toEqual({ evaluated: 0, summarized: 0, errors: [] });
+    expect(result).toEqual({ evaluated: 0, summarized: 0, errors: [], aiWarnings: [] });
     expect(deps.summarizer.calls).toEqual([]);
   });
 
@@ -179,8 +179,9 @@ describe('summarizeTopics', () => {
 
     expect(callCount).toBe(2);
     expect(result.summarized).toBe(1); // only the second chunk's 1 topic succeeded
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toContain('summarization failed for a chunk');
+    expect(result.errors).toEqual([]);
+    expect(result.aiWarnings).toHaveLength(1);
+    expect(result.aiWarnings[0]).toContain('summarization failed for a chunk');
   });
 
   it('records an error but keeps other topics unaffected when updateSummary fails for one row', async () => {
@@ -217,7 +218,7 @@ describe('summarizeTopics', () => {
   it('returns an empty result when nothing is shortlisted today, without calling the summarizer', async () => {
     const deps = makeDeps();
     const result = await summarizeTopics(deps);
-    expect(result).toEqual({ evaluated: 0, summarized: 0, errors: [] });
+    expect(result).toEqual({ evaluated: 0, summarized: 0, errors: [], aiWarnings: [] });
     expect(deps.summarizer.calls).toEqual([]);
   });
 });

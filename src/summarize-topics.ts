@@ -19,6 +19,8 @@ export interface SummarizeResult {
   evaluated: number;
   summarized: number;
   errors: string[];
+  /** OpenAI call failures: topics stay unsummarized, nothing is lost. */
+  aiWarnings: string[];
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -53,7 +55,7 @@ function textsForThreadsKeyword(
 export async function summarizeTopics(deps: SummarizeDeps): Promise<SummarizeResult> {
   const now = deps.now ?? (() => new Date());
   const today = now().toISOString().slice(0, 10);
-  const result: SummarizeResult = { evaluated: 0, summarized: 0, errors: [] };
+  const result: SummarizeResult = { evaluated: 0, summarized: 0, errors: [], aiWarnings: [] };
 
   const candidates = (await deps.candidateRepo.getShortlistedCandidates(today)).filter((c) =>
     SUMMARIZABLE_SOURCES.has(c.source)
@@ -112,7 +114,7 @@ export async function summarizeTopics(deps: SummarizeDeps): Promise<SummarizeRes
       // There is no regex fallback for "what is this about" (unlike keyword
       // extraction) — these topics simply stay unsummarized (summary: null)
       // until tomorrow's run.
-      result.errors.push(
+      result.aiWarnings.push(
         `summarization failed for a chunk of ${batch.length} topic(s): ${(err as Error).message}`
       );
     }

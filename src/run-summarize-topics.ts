@@ -22,6 +22,7 @@ async function main() {
   });
 
   console.log(`evaluated=${result.evaluated} summarized=${result.summarized} errors=${result.errors.length}`);
+  result.aiWarnings.forEach((w) => console.log(`::warning::${w}`));
   if (result.errors.length > 0) {
     result.errors.forEach((e) => console.error(`  - ${e}`));
     process.exitCode = 1;
