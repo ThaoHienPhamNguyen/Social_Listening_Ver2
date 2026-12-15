@@ -128,3 +128,21 @@ describe('eventLabelFromTexts (null case)', () => {
     expect(eventLabelFromTexts(['Giá xăng tăng mạnh', 'Đội tuyển thắng đậm'], lx)).toBeNull();
   });
 });
+
+describe('eventLabelFromTexts (shared words after the label)', () => {
+  // Production 2026-12-14: 8 gold articles shared only "giá vàng"; most said "giảm" later.
+  it('extends the label with a word most members use later in the clause, skipping time words', () => {
+    const label = eventLabelFromTexts(
+      [
+        'Giá vàng thế giới giảm mạnh',
+        'Giá vàng trong nước, quốc tế cùng giảm',
+        'Giá vàng giảm sau vài ngày đứng im',
+        'Giá vàng hôm nay: thị trường ảm đạm',
+        'Giá vàng hôm nay: vàng nhẫn giảm',
+        'Giá vàng thế giới giảm tối nay',
+      ],
+      lx
+    );
+    expect(label).toBe('giá vàng giảm');
+  });
+});
