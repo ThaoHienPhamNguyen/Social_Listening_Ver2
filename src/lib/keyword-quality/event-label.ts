@@ -2,6 +2,7 @@ import { STOP_WORDS } from '../keyword-extractor.js';
 import type { Lexicon } from './lexicon.js';
 import { segment } from './segmenter.js';
 import { nameRuns } from './name-anchors.js';
+import { isTopicPhrase } from './candidates.js';
 
 // Event group labels built from the member texts themselves (user decision
 // 2026-12-14): a label should say what happened AND the detail ("trúng
@@ -101,6 +102,7 @@ export function eventLabelFromTexts(texts: string[], lexicon: Lexicon): string |
     const tidied = tidy(words);
     const syl = syllables(tidied);
     if (syl < MIN_LABEL_SYLLABLES) continue;
+    if (!isTopicPhrase(tidied.join(' '), lexicon)) continue;
     const pick = { label: tidied.join(' '), syl, share: members.size, start };
     if (!best || better(pick, best)) best = pick;
   }
@@ -154,6 +156,7 @@ function extendWithSharedWords(label: string, texts: string[], lexicon: Lexicon,
     for (const [w, { n, gapped }] of support) {
       if (n < minShare || !gapped || n <= pickN || result.includes(w)) continue;
       if (EDGE_WORDS.has(w) || DATE_WORDS.has(w) || TIME_WORDS.has(w) || DATE_TOKEN.test(w) || isNumber(w)) continue;
+      if (!isTopicPhrase([...result, w].join(' '), lexicon)) continue;
       pick = w;
       pickN = n;
     }

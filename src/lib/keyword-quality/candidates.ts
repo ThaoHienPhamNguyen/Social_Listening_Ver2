@@ -103,9 +103,19 @@ function isClauseFragment(window: Token[]): boolean {
   return BARE_NUMBER.test(last) && !window[window.length - 2].isEntity;
 }
 
+// Closed-class words that need something after them — causal/purpose
+// prepositions and prefixes ("năm 2026 khiến", "công ty ai do", "chạy đua
+// đón siêu" — production 2026-12-15) — or before them ("nhất năm").
+const NEEDS_FOLLOWER = new Set(['khiến', 'do', 'bởi', 'nhằm', 'giúp', 'nhờ', 'bằng', 'như', 'giữa', 'dù', 'tuy', 'siêu', 'cực', 'phó', 'cựu']);
+const NEEDS_PRECEDER = new Set(['nhất', 'khiến', 'nhằm', 'bởi', 'hơn', 'do']);
+// Time words alone ("năm", "tháng") are never a topic.
+const LONE_TIME_WORDS = new Set(['năm', 'tháng', 'ngày', 'tuần', 'quý', 'hôm nay', 'hôm qua']);
+
 function isValid(window: Token[]): boolean {
   const first = window[0].text;
   const last = window[window.length - 1].text;
+  if (NEEDS_FOLLOWER.has(last) || NEEDS_PRECEDER.has(first)) return false;
+  if (window.length === 1 && LONE_TIME_WORDS.has(first)) return false;
   if (STOP_WORDS.has(first) || STOP_WORDS.has(last)) return false;
   if (EDGE_FUNCTION_WORDS.has(first) || EDGE_FUNCTION_WORDS.has(last)) return false;
   if (isAmountFragment(window)) return false;
@@ -119,6 +129,21 @@ function isValid(window: Token[]): boolean {
   const phrase = window.map((t) => t.text).join(' ');
   if (GENERIC_PHRASES.has(phrase)) return false;
   return !isClauseFragment(window);
+}
+
+// Event labels are built from shared title words (event-label.ts), not from
+// candidate windows, so they get the same fragment check here (production
+// 2026-12-15: "6 triệu tỷ đồng", "bị thu hồi danh hiệu", "warren buffett để
+// lại"). A label has no capitalization left, so a word missing from the
+// dictionary ("vietlott") stands in for a name.
+export function isTopicPhrase(phrase: string, lexicon: Lexicon): boolean {
+  const tokens = segment(phrase, lexicon)
+    .flat()
+    .map((t) => ({
+      ...t,
+      isEntity: t.isEntity || (!lexicon.has(t.text) && !BARE_NUMBER.test(t.text) && !AMOUNT_UNITS.has(t.text)),
+    }));
+  return tokens.length > 0 && isValid(tokens);
 }
 
 interface Occurrence {

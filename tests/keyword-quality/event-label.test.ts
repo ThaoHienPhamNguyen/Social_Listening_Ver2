@@ -146,3 +146,14 @@ describe('eventLabelFromTexts (shared words after the label)', () => {
     expect(label).toBe('giá vàng giảm');
   });
 });
+
+describe('eventLabelFromTexts (fragment labels)', () => {
+  // Production 2026-12-15: labels bypassed the candidate fragment filters.
+  it('never returns a bare amount or a clause fragment as the label', () => {
+    const label = eventLabelFromTexts(
+      ['Dư nợ đạt 6 triệu tỷ đồng cuối năm', 'Tín dụng vượt 6 triệu tỷ đồng', 'Cho vay lên 6 triệu tỷ đồng'],
+      lx
+    );
+    expect(label).not.toBe('6 triệu tỷ đồng');
+  });
+});

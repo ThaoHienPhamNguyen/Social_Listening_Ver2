@@ -132,6 +132,12 @@ describe('generateCandidates', () => {
     expect(e).toContain('nợ xấu ngân hàng');
     expect(e).toContain('sa thải');
   });
+  // Production 2026-12-15 event labels.
+  it('drops phrases ending on a word that needs a follower or starting on one that needs a preceder', () => {
+    const lx9 = buildLexicon(['chạy đua', 'công ty', 'cao nhất', 'kỷ lục']);
+    const c = generateCandidates('Chạy đua đón siêu bão, công ty AI do ông Hiếu lập, giá cao nhất năm', lx9);
+    for (const bad of ['chạy đua đón siêu', 'công ty ai do', 'nhất năm']) expect(c).not.toContain(bad);
+  });
 });
 
 describe('generateCandidatesForTexts', () => {
