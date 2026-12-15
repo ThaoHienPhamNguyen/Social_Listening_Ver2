@@ -128,3 +128,14 @@ Mỗi lần chạy phải **log rõ đã chạy ở tầng nào**. Nếu không 
 
 - **Chạy lại keyword RSS giai đoạn 2026-11-06 → 2026-12-04** bằng pipeline mới. Người dùng đã đồng ý chạy lại, và giờ làm được miễn phí. Đây là việc riêng sau khi pipeline đã chạy ổn trên production.
 - Chuyển AI sang Gemini miễn phí (tuỳ chọn, để sau).
+
+## 2026-12-15: clause-fragment and amount filters
+
+Production 2026-12-14 shortlisted "vàng sắp", "nhưng nhà đất", "bảo vệ 3.000 tỷ", "1,8 tỷ đồng", "hơn 52 tỉ". `candidates.ts` now rejects a candidate that:
+
+- starts or ends on a conjunction / aspect adverb (`EDGE_FUNCTION_WORDS`: nhưng, mà, hay, sắp, vẫn, đang…), or has "nhưng" inside;
+- is only an amount (numbers, money/quantity units, qualifiers like hơn/gần), or opens on a unit whose number was cut off ("tỉ đồng mở đường");
+- ends on an amount not preceded by an entity ("bảo vệ 3.000 tỷ" dropped, "vietlott 52 tỷ đồng" kept);
+- opens on a number and has ≤4 syllables ("20 chuyến bay", "2027 nghe").
+
+Eval on 2026-12-14 RSS (440 titles): amount phrases gone from the top 20; "giá vàng thế giới giảm" became the top group (9 articles).

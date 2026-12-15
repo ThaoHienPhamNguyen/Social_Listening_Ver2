@@ -88,4 +88,33 @@ describe('generateCandidates', () => {
     expect(c).toContain('chậm lại');
     expect(c).toContain('ra mắt');
   });
+  // Production 2026-12-14 "Từ khóa nổi bật": clause fragments and bare amounts.
+  it('drops candidates cut at a conjunction or aspect adverb', () => {
+    const lx2 = buildLexicon(['nhà đất', 'giá vàng', 'tăng']);
+    const c = generateCandidates('Giá vàng sắp tăng nhưng nhà đất đứng yên', lx2);
+    expect(c).toContain('giá vàng');
+    expect(c).toContain('nhà đất');
+    expect(c).not.toContain('vàng sắp');
+    expect(c).not.toContain('giá vàng sắp');
+    expect(c).not.toContain('nhưng nhà đất');
+  });
+  it('drops bare amounts and amounts not attached to an entity', () => {
+    const lx2 = buildLexicon(['bảo vệ', 'tỷ đồng', 'trúng']);
+    const c = generateCandidates('Chi 1,8 tỷ đồng, bảo vệ 3.000 tỷ, hơn 52 tỉ', lx2);
+    for (const bad of ['1,8 tỷ đồng', '1,8 tỷ', 'bảo vệ 3.000 tỷ', 'hơn 52 tỉ', '52 tỉ']) expect(c).not.toContain(bad);
+    expect(c).toContain('bảo vệ');
+    const v = generateCandidates('Khách trúng Vietlott 52 tỷ đồng', lx2);
+    expect(v).toContain('vietlott 52 tỷ đồng');
+    const lx3 = buildLexicon(['tỷ đồng', 'mở đường', 'đồng bằng', 'đầu tư']);
+    const u = generateCandidates('Chi 11.668 tỷ đồng mở đường ở đồng bằng, đầu tư nhưng phải bán', lx3);
+    for (const bad of ['tỷ đồng', 'tỷ đồng mở đường', 'đầu tư nhưng phải']) expect(u).not.toContain(bad);
+    expect(u).toContain('mở đường');
+    expect(u).toContain('đồng bằng');
+    expect(generateCandidates('Giá heo hơi 200.000 đồng/kg', lx3)).not.toContain('200.000 đồng/kg');
+  });
+  it('drops short phrases that open on a count but keeps long event names', () => {
+    const lx4 = buildLexicon(['chuyến bay', 'toàn quốc kháng chiến']);
+    expect(generateCandidates('Hủy 20 chuyến bay', lx4)).not.toContain('20 chuyến bay');
+    expect(generateCandidates('Kỷ niệm 80 năm toàn quốc kháng chiến', lx4)).toContain('80 năm toàn quốc kháng chiến');
+  });
 });
