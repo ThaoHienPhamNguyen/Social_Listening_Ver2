@@ -90,6 +90,11 @@ describe('clusterStories', () => {
     expect(clusterStories(tie, [base, at(0.99)], [[], []])[0].categories.sort()).toEqual(['du_lich', 'tai_chinh']);
   });
 
+  it('counts an article tagged with several sectors as a split vote', () => {
+    const two = [art('A', 'https://vietnamplus.vn/1', ['giai_tri', 'tai_chinh']), art('B', 'https://nhandan.vn/2', ['du_lich'])];
+    expect(clusterStories(two, [base, at(0.99)], [[], []])[0].categories).toEqual(['du_lich']);
+  });
+
   it('keeps unrelated stories apart and sorts by papers', () => {
     const arts = [
       art('A1', 'https://vnexpress.net/1'),

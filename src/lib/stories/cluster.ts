@@ -46,11 +46,18 @@ export function centroidOf(vectors: Float32Array[]): Float32Array {
   return c;
 }
 
-function majority(lists: string[][]): string[] {
+/**
+ * Most-voted categories (ties kept). An article tagged with several sectors
+ * splits its one vote between them, so a single-sector article outweighs it.
+ */
+export function majority(lists: string[][]): string[] {
   const counts = new Map<string, number>();
-  for (const list of lists) for (const c of new Set(list)) counts.set(c, (counts.get(c) ?? 0) + 1);
+  for (const list of lists) {
+    const set = new Set(list);
+    for (const c of set) counts.set(c, (counts.get(c) ?? 0) + 1 / set.size);
+  }
   const top = Math.max(0, ...counts.values());
-  return top === 0 ? [] : [...counts].filter(([, n]) => n === top).map(([c]) => c);
+  return top === 0 ? [] : [...counts].filter(([, n]) => top - n < 1e-9).map(([c]) => c);
 }
 
 /**

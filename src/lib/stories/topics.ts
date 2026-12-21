@@ -5,7 +5,7 @@
 import { cosine } from '../keyword-quality/embedder.js';
 import type { Lexicon } from '../keyword-quality/lexicon.js';
 import { nameRuns } from '../keyword-quality/name-anchors.js';
-import { centroidOf, type StoryArticle } from './cluster.js';
+import { centroidOf, majority, type StoryArticle } from './cluster.js';
 import type { ScoredStory } from './build-stories.js';
 import { TOPIC_COHERENCE, TOPIC_LIST_NAMES, TOPIC_MAX_REUSED_SHARE, TOPIC_MIN_PAPERS } from './config.js';
 import { publisherOf } from './publisher.js';
@@ -65,6 +65,18 @@ export function displayName(name: string, titles: string[]): string {
     if (!name.includes(' ')) {
       // Case-sensitive (\p{Lu} must stay upper case), so match the spelling found above.
       const esc = form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // "Doomsday" -> "Avengers: Doomsday": a capitalized Latin word usually
+      // before it. Latin-only, so Vietnamese sentence starts ("Hãng") never join.
+      const prev = new RegExp(`(?<!\\p{L})([A-Z][A-Za-z0-9]*)(:?\\s+)${esc}(?!\\p{L})`, 'gu');
+      const before = new Map<string, number>();
+      for (const t of titles) {
+        for (const m of t.normalize('NFC').matchAll(prev)) {
+          const f = `${m[1]}${m[2].startsWith(':') ? ': ' : ' '}${form}`;
+          before.set(f, (before.get(f) ?? 0) + 1);
+        }
+      }
+      const bestBefore = [...before].sort((a, b) => b[1] - a[1])[0];
+      if (bestBefore && bestBefore[1] * 2 >= total) return bestBefore[0];
       const next = new RegExp(`(?<!\\p{L})${esc}(:?\\s+)(\\p{Lu}[\\p{L}\\p{N}]*)(?!\\p{L})`, 'gu');
       const longer = new Map<string, number>();
       for (const t of titles) {
@@ -124,13 +136,6 @@ export function findTopics(
     topics.push({ name, members, papers, baseline, growth: storyGrowth(papers, baseline) });
   }
   return topics.sort((a, b) => b.growth - a.growth || b.members.length - a.members.length);
-}
-
-function majority(lists: string[][]): string[] {
-  const counts = new Map<string, number>();
-  for (const list of lists) for (const c of new Set(list)) counts.set(c, (counts.get(c) ?? 0) + 1);
-  const top = Math.max(0, ...counts.values());
-  return top === 0 ? [] : [...counts].filter(([, n]) => n === top).map(([c]) => c);
 }
 
 /**

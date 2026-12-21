@@ -180,3 +180,12 @@ describe('displayName of a one-word brand', () => {
     expect(displayName('vietjet', ['Vietjet khai trương đường bay', 'Vietjet nhận tàu bay'])).toBe('Vietjet');
   });
 });
+
+describe("displayName of a brand named by its second word", () => {
+  it("adds the capitalized word that usually comes before it", () => {
+    expect(displayName("doomsday", ["Avengers: Doomsday vượt 100 tỉ", "'Avengers: Doomsday', bước hụt của Marvel", "Thù lao trong Avengers: Doomsday"])).toBe("Avengers: Doomsday");
+  });
+  it("keeps the name alone when no word usually comes before it", () => {
+    expect(displayName("vietjet", ["Hãng Vietjet mở đường bay", "Vietjet nhận tàu bay", "Khách Vietjet tăng"])).toBe("Vietjet");
+  });
+});
