@@ -64,7 +64,17 @@ export class StoryTopicSource implements DiscoverySource {
         const key = `${s.name}\u0000${m.url}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        links.push({ keyword: s.name, source: 'rss', date, article_url: m.url, article_title: m.title, article_snippet: m.snippet });
+        // fetched_at marks this run's links; rank-and-select keeps only the
+        // latest run's stories (src/lib/stories/fresh-keywords.ts).
+        links.push({
+          keyword: s.name,
+          source: 'rss',
+          date,
+          article_url: m.url,
+          article_title: m.title,
+          article_snippet: m.snippet,
+          fetched_at: now.toISOString(),
+        });
       }
     }
     if (this.articleLinkRepo && links.length > 0) {

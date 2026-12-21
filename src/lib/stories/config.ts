@@ -13,5 +13,5 @@ export const STORY_CONTINUE = 0.92;
 export const MIN_PAPERS = 2;
 /** Prior 24 h windows averaged for the baseline. */
 export const BASELINE_DAYS = 7;
-/** RSS rows older than the latest RSS write by more than this are stale. */
+/** Links older than the newest RSS story link by more than this belong to an earlier run. */
 export const STALE_MARGIN_MS = 15 * 60 * 1000;

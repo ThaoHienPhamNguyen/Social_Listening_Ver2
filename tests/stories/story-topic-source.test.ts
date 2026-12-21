@@ -79,6 +79,8 @@ describe('StoryTopicSource', () => {
     ]);
     expect(new Set(links.links.map((l) => l.keyword))).toEqual(new Set([c.keyword]));
     expect(links.links.every((l) => l.date === '2026-12-20' && l.source === 'rss')).toBe(true);
+    // rank-and-select reads the latest write from fetched_at
+    expect(links.links.every((l) => l.fetched_at === NOW.toISOString())).toBe(true);
   });
 
   it('returns [] and does not embed when there are no articles today', async () => {

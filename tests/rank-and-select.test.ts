@@ -288,31 +288,42 @@ describe('rankAndSelect with precomputed growth sources (RSS stories)', () => {
     expect(repo.candidates.find((c) => c.id === 'gt')!.growth_rate).toBeCloseTo(1);
   });
 
-  it('skips stale rows of precomputed sources', async () => {
+  it('only ranks precomputed rows from the latest write', async () => {
     const repo = new FakeCandidateTopicRepository();
     repo.candidates.push(
-      candidate({ id: 'fresh', source: 'rss', keyword: 'fresh', growth_rate: 1, updated_at: T }),
-      candidate({ id: 'stale', source: 'rss', keyword: 'stale', growth_rate: 9, updated_at: minutesBefore(20) }),
-      candidate({ id: 'gt-old', source: 'google_trends', keyword: 'giá vàng', updated_at: minutesBefore(600) })
+      candidate({ id: 'fresh', source: 'rss', keyword: 'fresh', growth_rate: 1 }),
+      candidate({ id: 'stale', source: 'rss', keyword: 'stale', growth_rate: 9 }),
+      candidate({ id: 'gt', source: 'google_trends', keyword: 'giá vàng' })
     );
+    const asked: string[] = [];
+    const freshKeywords = async (source: string, date: string) => {
+      asked.push(`${source}@${date}`);
+      return new Set(['fresh']);
+    };
 
-    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'] });
+    await rankAndSelect({ repo, now: NOW, freshKeywords }, { precomputedGrowthSources: ['rss'] });
 
+    expect(asked).toEqual(['rss@2026-08-21']);
     expect(repo.candidates.find((c) => c.id === 'fresh')!.is_shortlisted).toBe(true);
     expect(repo.candidates.find((c) => c.id === 'stale')!.is_shortlisted).toBe(false);
-    expect(repo.candidates.find((c) => c.id === 'gt-old')!.is_shortlisted).toBe(true);
+    expect(repo.candidates.find((c) => c.id === 'gt')!.is_shortlisted).toBe(true);
   });
 
-  it('keeps rows within the stale margin', async () => {
+  // Review finding 2026-12-21: rank-and-select's own updates bumped updated_at,
+  // so after a run whose RSS fetch failed, an earlier-shortlisted fragment row
+  // (keyword path, growth 999) looked fresh again on cutover day.
+  it('keeps an earlier-shortlisted fragment row out when the latest run wrote no new stories', async () => {
     const repo = new FakeCandidateTopicRepository();
     repo.candidates.push(
-      candidate({ id: 'a', source: 'rss', keyword: 'a', growth_rate: 1, updated_at: T }),
-      candidate({ id: 'b', source: 'rss', keyword: 'b', growth_rate: 2, updated_at: minutesBefore(5) })
+      candidate({ id: 'story', source: 'rss', keyword: 'Pomina nộp đơn phá sản', growth_rate: 3, is_shortlisted: true, updated_at: T }),
+      candidate({ id: 'fragment', source: 'rss', keyword: 'máy bay đặc biệt vượt', growth_rate: 999, is_shortlisted: true, updated_at: T })
     );
+    const freshKeywords = async () => new Set(['Pomina nộp đơn phá sản']);
 
-    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'] });
+    await rankAndSelect({ repo, now: NOW, freshKeywords }, { precomputedGrowthSources: ['rss'] });
 
-    expect(repo.candidates.filter((c) => c.is_shortlisted).map((c) => c.id).sort()).toEqual(['a', 'b']);
+    expect(repo.candidates.find((c) => c.id === 'fragment')!.is_shortlisted).toBe(false);
+    expect(repo.candidates.find((c) => c.id === 'story')!.is_shortlisted).toBe(true);
   });
 
   it('breaks growth ties by metric_value', async () => {

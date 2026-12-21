@@ -1,12 +1,17 @@
 import type { CandidateTopicRepository } from './lib/candidate-topic-repository';
 import type { CandidateTopic, Category } from './types';
-import { STALE_MARGIN_MS } from './lib/stories/config';
 
 const CATEGORIES: Category[] = ['tai_chinh', 'giai_tri', 'du_lich'];
 
 export interface RankDeps {
   repo: CandidateTopicRepository;
   now?: () => Date;
+  /**
+   * Keywords written by a precomputed source's latest run today. Rows of
+   * that source with any other keyword are left out of the shortlist.
+   * Omitted: every row is eligible.
+   */
+  freshKeywords?: (source: string, date: string) => Promise<Set<string>>;
 }
 
 export interface RankOptions {
@@ -26,24 +31,24 @@ const DEFAULT_BASELINE_DAYS = 7;
 const NEW_KEYWORD_GROWTH_RATE = 999;
 
 /**
- * For precomputed sources, only rows touched by that source's latest write
+ * For precomputed sources, only rows written by that source's latest run
  * are eligible: a story that split, merged or faded between today's runs
- * leaves its earlier row behind (nothing is deleted), and that row must not
- * be shortlisted. updated_at is set by the BEFORE UPDATE trigger of
- * migration 0003, which fires on every ON CONFLICT DO UPDATE — also when no
- * value changed — so every row of the latest write is fresh.
+ * leaves its earlier row behind (nothing is deleted), and so do the keyword
+ * rows of an earlier run on cutover day. Freshness comes from the source's
+ * article links (deps.freshKeywords), not candidate_topics.updated_at:
+ * rank-and-select's own shortlist updates bump updated_at too, which made
+ * stale rows look fresh after a run that wrote nothing (review 2026-12-21).
  */
-function dropStale(candidates: CandidateTopic[], precomputed: Set<string>): CandidateTopic[] {
-  const latest = new Map<string, number>();
-  for (const c of candidates) {
-    if (!precomputed.has(c.source) || !c.updated_at) continue;
-    latest.set(c.source, Math.max(latest.get(c.source) ?? 0, Date.parse(c.updated_at)));
-  }
-  return candidates.filter((c) => {
-    const newest = latest.get(c.source);
-    if (newest === undefined) return true;
-    return c.updated_at !== undefined && Date.parse(c.updated_at) >= newest - STALE_MARGIN_MS;
-  });
+async function dropStale(
+  candidates: CandidateTopic[],
+  precomputed: Set<string>,
+  today: string,
+  freshKeywords: RankDeps['freshKeywords']
+): Promise<CandidateTopic[]> {
+  if (!freshKeywords) return candidates;
+  const fresh = new Map<string, Set<string>>();
+  for (const source of precomputed) fresh.set(source, await freshKeywords(source, today));
+  return candidates.filter((c) => fresh.get(c.source)?.has(c.keyword) ?? true);
 }
 
 /** Highest growth first; for precomputed sources ties go to more articles. */
@@ -61,7 +66,7 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   const since = new Date(now().getTime() - baselineDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   const precomputed = new Set(options.precomputedGrowthSources ?? []);
-  const candidates = dropStale(await deps.repo.getTodayCandidates(today), precomputed);
+  const candidates = await dropStale(await deps.repo.getTodayCandidates(today), precomputed, today, deps.freshKeywords);
 
   // Clear today's stale winners before recomputing — without this, a keyword
   // that won an earlier run's top-N today but misses this run's stays
