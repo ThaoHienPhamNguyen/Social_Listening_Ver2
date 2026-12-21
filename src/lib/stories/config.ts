@@ -1,0 +1,17 @@
+// RSS stories (docs/superpowers/specs/2026-12-21-rss-stories-design.md).
+// Starting values from the 2026-12-21 spike over 12-14..12-20: 0.90/0.85
+// mixed unrelated news into one group, 0.92/0.87 did not. Re-tune with
+// `npm run eval-stories` and record the result in the design doc.
+
+/** Two titles are one story at this cosine on their own. */
+export const STORY_STRONG = 0.92;
+/** ...or at this cosine when they also share a proper name. */
+export const STORY_ANCHORED = 0.87;
+/** A prior-day article / stored name belongs to a story at this cosine to its centroid. */
+export const STORY_CONTINUE = 0.92;
+/** Distinct newspapers needed for a story. */
+export const MIN_PAPERS = 2;
+/** Prior 24 h windows averaged for the baseline. */
+export const BASELINE_DAYS = 7;
+/** RSS rows older than the latest RSS write by more than this are stale. */
+export const STALE_MARGIN_MS = 15 * 60 * 1000;
