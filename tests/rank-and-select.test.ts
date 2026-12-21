@@ -171,6 +171,19 @@ describe('rankAndSelect', () => {
     expect(repo.candidates.find((c) => c.id === '11')!.is_shortlisted).toBe(false);
   });
 
+  it('shortlists up to 15 per category by default', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    for (let i = 1; i <= 16; i++) {
+      repo.candidates.push(...withGrowth({ id: String(i), source: 'rss', keyword: `kw${i}`, category_hint: ['giai_tri'] }, 20 - i));
+    }
+
+    const result = await rankAndSelect({ repo, now: NOW });
+
+    expect(result.shortlisted).toBe(15);
+    expect(repo.candidates.find((c) => c.id === '15')!.is_shortlisted).toBe(true);
+    expect(repo.candidates.find((c) => c.id === '16')!.is_shortlisted).toBe(false);
+  });
+
   it('shortlists a candidate that ranks in the top-10 within its own category even though it misses the source-wide top-10', async () => {
     const repo = new FakeCandidateTopicRepository();
     // 12 youtube candidates with no category, ranked 1..12 by growth_rate —

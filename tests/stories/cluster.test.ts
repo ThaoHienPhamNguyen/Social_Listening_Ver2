@@ -25,6 +25,16 @@ describe('publisherOf', () => {
     expect(publisherOf('https://thanhnien.vn/x')).toBe('thanhnien.vn');
   });
 
+  it('treats one paper on several domains as one paper', () => {
+    expect(publisherOf('https://lifestyle.zingnews.vn/a.html')).toBe('znews.vn');
+    expect(publisherOf('https://znews.vn/b.html')).toBe('znews.vn');
+  });
+
+  it('keeps .com.vn papers apart', () => {
+    expect(publisherOf('https://dantri.com.vn/a.htm')).toBe('dantri.com.vn');
+    expect(publisherOf('https://nld.com.vn/b.htm')).toBe('nld.com.vn');
+  });
+
   it('publisherOf falls back to the raw string when the URL does not parse', () => {
     expect(publisherOf('not a url')).toBe('not a url');
   });

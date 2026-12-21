@@ -16,6 +16,8 @@ export interface RankDeps {
 
 export interface RankOptions {
   topPerSource?: number;
+  /** Per-category floor (default 15, or topPerSource when only that is given). */
+  topPerCategory?: number;
   baselineDays?: number;
   /** Sources whose rows arrive with growth_rate already computed (RSS stories). */
   precomputedGrowthSources?: string[];
@@ -27,6 +29,9 @@ export interface RankResult {
 }
 
 const DEFAULT_TOP_PER_SOURCE = 10;
+// More rows per sector than per source: with 13 papers a sector has more
+// real stories than 10 (Avengers: Doomsday ranked 11th on 2026-12-21).
+const DEFAULT_TOP_PER_CATEGORY = 15;
 const DEFAULT_BASELINE_DAYS = 7;
 const NEW_KEYWORD_GROWTH_RATE = 999;
 
@@ -61,6 +66,7 @@ function byRank(precomputed: Set<string>) {
 export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): Promise<RankResult> {
   const now = deps.now ?? (() => new Date());
   const topPerSource = options.topPerSource ?? DEFAULT_TOP_PER_SOURCE;
+  const topPerCategory = options.topPerCategory ?? options.topPerSource ?? DEFAULT_TOP_PER_CATEGORY;
   const baselineDays = options.baselineDays ?? DEFAULT_BASELINE_DAYS;
   const today = now().toISOString().slice(0, 10);
   const since = new Date(now().getTime() - baselineDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -130,7 +136,7 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   for (const category of CATEGORIES) {
     for (const list of bySource.values()) {
       const inCategory = list.filter((c) => c.category_hint.includes(category));
-      const top = [...inCategory].sort(byRank(precomputed)).slice(0, topPerSource);
+      const top = [...inCategory].sort(byRank(precomputed)).slice(0, topPerCategory);
       for (const item of top) {
         shortlistedKeywords.add(item.keyword);
       }
