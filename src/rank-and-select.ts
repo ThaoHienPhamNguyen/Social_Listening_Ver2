@@ -1,5 +1,6 @@
 import type { CandidateTopicRepository } from './lib/candidate-topic-repository';
 import type { CandidateTopic, Category } from './types';
+import { STALE_MARGIN_MS } from './lib/stories/config';
 
 const CATEGORIES: Category[] = ['tai_chinh', 'giai_tri', 'du_lich'];
 
@@ -11,6 +12,8 @@ export interface RankDeps {
 export interface RankOptions {
   topPerSource?: number;
   baselineDays?: number;
+  /** Sources whose rows arrive with growth_rate already computed (RSS stories). */
+  precomputedGrowthSources?: string[];
 }
 
 export interface RankResult {
@@ -22,6 +25,34 @@ const DEFAULT_TOP_PER_SOURCE = 10;
 const DEFAULT_BASELINE_DAYS = 7;
 const NEW_KEYWORD_GROWTH_RATE = 999;
 
+/**
+ * For precomputed sources, only rows touched by that source's latest write
+ * are eligible: a story that split, merged or faded between today's runs
+ * leaves its earlier row behind (nothing is deleted), and that row must not
+ * be shortlisted. updated_at is set by the BEFORE UPDATE trigger of
+ * migration 0003, which fires on every ON CONFLICT DO UPDATE — also when no
+ * value changed — so every row of the latest write is fresh.
+ */
+function dropStale(candidates: CandidateTopic[], precomputed: Set<string>): CandidateTopic[] {
+  const latest = new Map<string, number>();
+  for (const c of candidates) {
+    if (!precomputed.has(c.source) || !c.updated_at) continue;
+    latest.set(c.source, Math.max(latest.get(c.source) ?? 0, Date.parse(c.updated_at)));
+  }
+  return candidates.filter((c) => {
+    const newest = latest.get(c.source);
+    if (newest === undefined) return true;
+    return c.updated_at !== undefined && Date.parse(c.updated_at) >= newest - STALE_MARGIN_MS;
+  });
+}
+
+/** Highest growth first; for precomputed sources ties go to more articles. */
+function byRank(precomputed: Set<string>) {
+  return (a: CandidateTopic, b: CandidateTopic): number =>
+    (b.growth_rate ?? 0) - (a.growth_rate ?? 0) ||
+    (precomputed.has(a.source) && precomputed.has(b.source) ? b.metric_value - a.metric_value : 0);
+}
+
 export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): Promise<RankResult> {
   const now = deps.now ?? (() => new Date());
   const topPerSource = options.topPerSource ?? DEFAULT_TOP_PER_SOURCE;
@@ -29,7 +60,8 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   const today = now().toISOString().slice(0, 10);
   const since = new Date(now().getTime() - baselineDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-  const candidates = await deps.repo.getTodayCandidates(today);
+  const precomputed = new Set(options.precomputedGrowthSources ?? []);
+  const candidates = dropStale(await deps.repo.getTodayCandidates(today), precomputed);
 
   // Clear today's stale winners before recomputing — without this, a keyword
   // that won an earlier run's top-N today but misses this run's stays
@@ -39,6 +71,12 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   await deps.repo.resetShortlisted(today);
 
   for (const candidate of candidates) {
+    // RSS stories compute their growth from articles when they are written
+    // (src/lib/stories/); the keyword-history formula below would overwrite it.
+    if (precomputed.has(candidate.source)) {
+      candidate.growth_rate = candidate.growth_rate ?? 0;
+      continue;
+    }
     // No source supplies growth_rate itself any more (Google Trends used to,
     // until its RSS-feed replacement on 2026-11-13 — the feed has no growth
     // figure). Every source fetches with growth_rate: null, but
@@ -71,7 +109,7 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
 
   const shortlistedKeywords = new Set<string>();
   for (const list of bySource.values()) {
-    const top = [...list].sort((a, b) => (b.growth_rate ?? 0) - (a.growth_rate ?? 0)).slice(0, topPerSource);
+    const top = [...list].sort(byRank(precomputed)).slice(0, topPerSource);
     for (const item of top) {
       shortlistedKeywords.add(item.keyword);
     }
@@ -87,7 +125,7 @@ export async function rankAndSelect(deps: RankDeps, options: RankOptions = {}): 
   for (const category of CATEGORIES) {
     for (const list of bySource.values()) {
       const inCategory = list.filter((c) => c.category_hint.includes(category));
-      const top = [...inCategory].sort((a, b) => (b.growth_rate ?? 0) - (a.growth_rate ?? 0)).slice(0, topPerSource);
+      const top = [...inCategory].sort(byRank(precomputed)).slice(0, topPerSource);
       for (const item of top) {
         shortlistedKeywords.add(item.keyword);
       }

@@ -267,4 +267,65 @@ describe('rankAndSelect', () => {
     const low = repo.candidates.find((c) => c.id === 'low-1')!;
     expect(low.is_shortlisted).toBe(false);
   });
+
+describe('rankAndSelect with precomputed growth sources (RSS stories)', () => {
+  const T = '2026-08-21T08:00:00.000Z';
+  const minutesBefore = (m: number) => new Date(new Date(T).getTime() - m * 60_000).toISOString();
+
+  it('keeps the stored growth_rate for precomputed sources', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    repo.candidates.push(
+      candidate({ id: 'story', source: 'rss', keyword: 'Pomina nộp đơn phá sản', metric_value: 3, growth_rate: 2.5, updated_at: T }),
+      // a same-keyword row last week would make the keyword formula overwrite 2.5
+      candidate({ id: 'old', source: 'rss', keyword: 'Pomina nộp đơn phá sản', metric_value: 30, date: '2026-08-20', updated_at: T }),
+      ...withGrowth({ id: 'gt', keyword: 'giá vàng' }, 1)
+    );
+
+    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'] });
+
+    expect(repo.candidates.find((c) => c.id === 'story')!.growth_rate).toBe(2.5);
+    expect(repo.candidates.find((c) => c.id === 'story')!.is_shortlisted).toBe(true);
+    expect(repo.candidates.find((c) => c.id === 'gt')!.growth_rate).toBeCloseTo(1);
+  });
+
+  it('skips stale rows of precomputed sources', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    repo.candidates.push(
+      candidate({ id: 'fresh', source: 'rss', keyword: 'fresh', growth_rate: 1, updated_at: T }),
+      candidate({ id: 'stale', source: 'rss', keyword: 'stale', growth_rate: 9, updated_at: minutesBefore(20) }),
+      candidate({ id: 'gt-old', source: 'google_trends', keyword: 'giá vàng', updated_at: minutesBefore(600) })
+    );
+
+    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'] });
+
+    expect(repo.candidates.find((c) => c.id === 'fresh')!.is_shortlisted).toBe(true);
+    expect(repo.candidates.find((c) => c.id === 'stale')!.is_shortlisted).toBe(false);
+    expect(repo.candidates.find((c) => c.id === 'gt-old')!.is_shortlisted).toBe(true);
+  });
+
+  it('keeps rows within the stale margin', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    repo.candidates.push(
+      candidate({ id: 'a', source: 'rss', keyword: 'a', growth_rate: 1, updated_at: T }),
+      candidate({ id: 'b', source: 'rss', keyword: 'b', growth_rate: 2, updated_at: minutesBefore(5) })
+    );
+
+    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'] });
+
+    expect(repo.candidates.filter((c) => c.is_shortlisted).map((c) => c.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('breaks growth ties by metric_value', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    repo.candidates.push(
+      candidate({ id: 'small', source: 'rss', keyword: 'small', metric_value: 2, growth_rate: 2, updated_at: T }),
+      candidate({ id: 'big', source: 'rss', keyword: 'big', metric_value: 5, growth_rate: 2, updated_at: T })
+    );
+
+    await rankAndSelect({ repo, now: NOW }, { precomputedGrowthSources: ['rss'], topPerSource: 1 });
+
+    expect(repo.candidates.find((c) => c.id === 'big')!.is_shortlisted).toBe(true);
+    expect(repo.candidates.find((c) => c.id === 'small')!.is_shortlisted).toBe(false);
+  });
+});
 });
