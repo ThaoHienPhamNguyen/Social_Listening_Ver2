@@ -15,12 +15,40 @@ function fakeSource(
     metric_value: number;
     growth_rate: number | null;
     knownCategories?: Category[];
+    categoriesFinal?: boolean;
   }>
 ): DiscoverySource {
   return { name, fetchCandidates: async () => candidates };
 }
 
 describe('ingestDiscoverySource', () => {
+  it('uses knownCategories as-is when categoriesFinal, without substring match or classifier', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    const classifier = new FakeCandidateClassifier();
+    const source = fakeSource('rss', [
+      { keyword: 'Ngân hàng tung gói vay mua tour du lịch Tết', metric_value: 3, growth_rate: 2, knownCategories: ['tai_chinh'], categoriesFinal: true },
+      { keyword: 'Quang Dũng ra mắt album mới', metric_value: 2, growth_rate: 1, knownCategories: [], categoriesFinal: true },
+    ]);
+
+    await ingestDiscoverySource(source, { repo, classifier, now: () => new Date('2026-12-21T09:00:00Z') });
+
+    const byKeyword = new Map(repo.candidates.map((c) => [c.keyword, c]));
+    expect(byKeyword.get('Ngân hàng tung gói vay mua tour du lịch Tết')?.category_hint).toEqual(['tai_chinh']);
+    expect(byKeyword.get('Quang Dũng ra mắt album mới')?.category_hint).toEqual([]);
+    expect(classifier.calls).toEqual([]);
+  });
+
+  it('writes the source-supplied growth_rate for story rows', async () => {
+    const repo = new FakeCandidateTopicRepository();
+    const source = fakeSource('rss', [
+      { keyword: 'Pomina nộp đơn phá sản', metric_value: 3, growth_rate: 2.5, knownCategories: ['tai_chinh'], categoriesFinal: true },
+    ]);
+
+    await ingestDiscoverySource(source, { repo, now: () => new Date('2026-12-21T09:00:00Z') });
+
+    expect(repo.candidates[0].growth_rate).toBe(2.5);
+  });
+
   it('upserts one candidate_topics row per fetched candidate, tagged with today and category hints', async () => {
     const repo = new FakeCandidateTopicRepository();
     const source = fakeSource('google_trends', [{ keyword: 'giá vàng', metric_value: 5000, growth_rate: 1.2 }]);

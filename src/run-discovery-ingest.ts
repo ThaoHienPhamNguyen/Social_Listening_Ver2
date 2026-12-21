@@ -15,6 +15,9 @@ import { ingestAllDiscoverySources } from './discovery-ingest';
 import { KeywordPipeline, isLocalPipelineEnabled } from './lib/keyword-quality/pipeline';
 import { isFormatOnlyKeyword } from './lib/youtube-title';
 import { recentKeywordsFrom } from './lib/keyword-quality/recent-keywords';
+import { TransformersEmbedder } from './lib/keyword-quality/embedder';
+import { StoryTopicSource } from './lib/stories/story-topic-source';
+import { isStoriesEnabled } from './lib/stories/switch';
 
 async function main() {
   const client = createClient(getRequiredEnv('SUPABASE_URL'), getRequiredEnv('SUPABASE_SERVICE_KEY'));
@@ -47,15 +50,21 @@ async function main() {
     youtubeKeywordPipeline = new KeywordPipeline({ recentKeywords, ignoreKeyword: isFormatOnlyKeyword });
   }
 
+  // RSS_TOPICS=stories (repo variable) replaces RSS keywords with stories:
+  // docs/superpowers/specs/2026-12-21-rss-stories-design.md.
+  const stories = isStoriesEnabled();
+  console.log(`RSS topics: ${stories ? 'stories' : 'keywords'}`);
   const sources: DiscoverySource[] = [
     new GoogleTrendsSource(),
-    new RssTopicSource(
-      articleRepo,
-      keywordPipeline ? undefined : rssTopicExtractor,
-      articleLinkRepo,
-      undefined,
-      keywordPipeline
-    ),
+    stories
+      ? new StoryTopicSource(articleRepo, new TransformersEmbedder(), repo, articleLinkRepo)
+      : new RssTopicSource(
+          articleRepo,
+          keywordPipeline ? undefined : rssTopicExtractor,
+          articleLinkRepo,
+          undefined,
+          keywordPipeline
+        ),
   ];
 
   const youtubeApiKey = process.env.YOUTUBE_API_KEY;

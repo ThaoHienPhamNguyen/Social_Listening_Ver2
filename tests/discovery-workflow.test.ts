@@ -79,4 +79,11 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     expect(step?.env?.KEYWORD_PIPELINE).toBe('${{ vars.KEYWORD_PIPELINE }}');
     expect(step?.env?.HF_CACHE_DIR).toBe('.cache/hf');
   });
+
+  it('passes RSS_TOPICS from repo variables to discover and rank jobs', () => {
+    const discover = doc.jobs['discovery-ingest'].steps.find((s: any) => s.run === 'npm run discover');
+    const rank = doc.jobs['rank-and-select'].steps.find((s: any) => s.run === 'npm run rank');
+    expect(discover?.env?.RSS_TOPICS).toBe('${{ vars.RSS_TOPICS }}');
+    expect(rank?.env?.RSS_TOPICS).toBe('${{ vars.RSS_TOPICS }}');
+  });
 });

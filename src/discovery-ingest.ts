@@ -71,7 +71,15 @@ export async function ingestDiscoverySource(
   // candidate LLM classification (below) gets a shot at — named entities
   // (people, places) that no static keyword list can enumerate.
   const categoryHints = new Map<string, string[]>();
+  // categoriesFinal candidates (RSS stories) keep knownCategories as-is: no
+  // substring match on a whole headline, and no classifier.
+  const finalKeywords = new Set<string>();
   for (const candidate of candidates) {
+    if (candidate.categoriesFinal) {
+      finalKeywords.add(candidate.keyword);
+      categoryHints.set(candidate.keyword, [...new Set(candidate.knownCategories ?? [])]);
+      continue;
+    }
     const hints = Array.from(
       new Set([...matchCategories(candidate.keyword), ...(candidate.knownCategories ?? [])])
     );
@@ -80,7 +88,11 @@ export async function ingestDiscoverySource(
 
   if (deps.classifier) {
     const uniqueEmpty = Array.from(
-      new Set(candidates.map((c) => c.keyword).filter((keyword) => (categoryHints.get(keyword) ?? []).length === 0))
+      new Set(
+        candidates
+          .map((c) => c.keyword)
+          .filter((keyword) => !finalKeywords.has(keyword) && (categoryHints.get(keyword) ?? []).length === 0)
+      )
     );
     for (const keywordChunk of chunk(uniqueEmpty, CLASSIFY_CHUNK_SIZE)) {
       try {

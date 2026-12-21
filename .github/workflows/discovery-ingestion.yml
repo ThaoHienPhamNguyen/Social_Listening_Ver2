@@ -35,6 +35,9 @@ jobs:
       - run: npm run discover
         env:
           KEYWORD_PIPELINE: ${{ vars.KEYWORD_PIPELINE }}
+          # "stories" = RSS stories instead of RSS keywords
+          # (docs/superpowers/specs/2026-12-21-rss-stories-design.md).
+          RSS_TOPICS: ${{ vars.RSS_TOPICS }}
           HF_CACHE_DIR: .cache/hf
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -64,6 +67,7 @@ jobs:
       - run: npm test
       - run: npm run rank
         env:
+          RSS_TOPICS: ${{ vars.RSS_TOPICS }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
