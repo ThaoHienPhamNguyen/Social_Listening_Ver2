@@ -215,3 +215,61 @@ describe("overlapping big topics", () => {
     expect(out).toHaveLength(2);
   });
 });
+
+describe("merged topics named by their event", () => {
+  const topic = (name: string, members: number[], growth: number): Topic => ({ name, members, papers: members.length, baseline: 0, growth });
+
+  it("names a merged row by the English event name most headlines share", () => {
+    const today = [
+      art("Dàn sao hội tụ ở V Concert", "https://vtcnews.vn/0"),
+      art("Hương Lan xuất hiện bất ngờ ở V Concert", "https://tuoitre.vn/1"),
+      art("V Concert: Ngọc Sơn, Hương Lan bùng nổ", "https://vietnamnet.vn/2"),
+      art("V Concert 2026: 30.000 khán giả", "https://nhandan.vn/3"),
+      art("Hương Lan hát Dạ cổ hoài lang", "https://thanhnien.vn/4"),
+      art("Nghệ sĩ Hương Lan, Ngọc Sơn hòa giọng", "https://vnexpress.net/5"),
+    ];
+    const vectors = today.map((_, i) => unit(1, 0.01 * i, 0));
+    const out = absorbIntoTopics([], [topic("hương lan", [4, 2, 5, 1], 4), topic("v concert", [0, 1, 2, 3], 3.7)], today, vectors, lexicon);
+    expect(out[0].name).toBe("V Concert");
+  });
+
+  it("finds an event name that is not itself a topic", () => {
+    const today = [
+      art("Hoàng Thùy Linh, Đan Trường thắng giải lớn tại Asia Top Awards 2026", "https://vtcnews.vn/0"),
+      art("Đan Trường, Hoàng Thùy Linh thắng cúp Asia Top Awards", "https://vnexpress.net/1"),
+      art("Ca sĩ Đan Trường bất ngờ được vinh danh ở tuổi 50", "https://vietnamnet.vn/2"),
+      art("Hoàng Thùy Linh nhận giải", "https://thanhnien.vn/3"),
+    ];
+    const vectors = today.map((_, i) => unit(1, 0.01 * i, 0));
+    const out = absorbIntoTopics([], [topic("hoàng thùy linh", [0, 1, 3], 4), topic("đan trường", [0, 1, 2], 3)], today, vectors, lexicon);
+    expect(out).toHaveLength(1);
+    expect(out[0].name).toBe("Asia Top Awards");
+  });
+
+  it("keeps a Vietnamese name when no English event name is shared", () => {
+    const today = [
+      art("Hương Lan hát ở Long An", "https://vtcnews.vn/0"),
+      art("Hương Lan và Thanh Long song ca", "https://tuoitre.vn/1"),
+      art("Thanh Long, Hương Lan bùng nổ", "https://vietnamnet.vn/2"),
+      art("Thanh Long hát", "https://nhandan.vn/3"),
+    ];
+    const vectors = today.map((_, i) => unit(1, 0.01 * i, 0));
+    const out = absorbIntoTopics([], [topic("hương lan", [0, 1, 2], 4), topic("thanh long", [1, 2, 3], 3)], today, vectors, lexicon);
+    expect(out[0].name).toBe("Hương Lan");
+  });
+});
+
+describe("merged topic named by a film title", () => {
+  it("reads 'Avengers: Doomsday' as one event name", () => {
+    const today = [
+      art("Robert Downey Jr. được khen trong 'Avengers: Doomsday'", "https://vnexpress.net/0"),
+      art("Robert Downey Jr. nhận sao giữa cơn sốt 'Avengers: Doomsday'", "https://thanhnien.vn/1"),
+      art("Robert Downey Jr. trở lại", "https://vov.vn/2"),
+      art("Avengers: Doomsday công chiếu sớm", "https://nhandan.vn/3"),
+    ];
+    const vectors = today.map((_, i) => unit(1, 0.01 * i, 0));
+    const t = (name: string, members: number[], growth: number): Topic => ({ name, members, papers: members.length, baseline: 0, growth });
+    const out = absorbIntoTopics([], [t("robert downey jr", [0, 1, 2], 4), t("avengers", [0, 1, 3], 3)], today, vectors, lexicon);
+    expect(out[0].name).toBe("Avengers: Doomsday");
+  });
+});

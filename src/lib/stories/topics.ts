@@ -138,6 +138,28 @@ export function findTopics(
   return topics.sort((a, b) => b.growth - a.growth || b.members.length - a.members.length);
 }
 
+// Two or more capitalized Latin words in a row ("V Concert", "Asia Top Awards",
+// "Avengers: Doomsday").
+const LATIN_PHRASE = /(?<![\p{L}\p{N}])[A-Z][A-Za-z0-9]*(?::?\s+[A-Z][A-Za-z0-9]*)+(?![\p{L}\p{N}])/gu;
+
+/**
+ * An English event or brand name that at least a third of the titles (and
+ * two or more) share, with
+ * a word that is not a Vietnamese syllable ("Concert", "Awards"), so
+ * unaccented Vietnamese names ("Thanh Long") never count.
+ */
+function eventName(titles: string[], lexicon: Lexicon): string | undefined {
+  const counts = new Map<string, number>();
+  for (const t of titles) {
+    const found = new Set([...t.normalize("NFC").matchAll(LATIN_PHRASE)].map((m) => m[0].replace(/:?\s+/g, (sep) => (sep.startsWith(":") ? ": " : " "))));
+    for (const p of found) {
+      if (p.split(" ").some((w) => w.length >= 3 && !lexicon.has(w.toLowerCase()))) counts.set(p, (counts.get(p) ?? 0) + 1);
+    }
+  }
+  const best = [...counts].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0];
+  return best && best[1] >= 2 && best[1] * 3 >= titles.length ? best[0] : undefined;
+}
+
 /**
  * Replaces the stories each topic covers (at least half their articles
  * mention the name) with one row for the topic, named by the name as the
@@ -150,7 +172,8 @@ export function absorbIntoTopics(
   stories: ScoredStory[],
   topics: Topic[],
   today: StoryArticle[],
-  vectors: Float32Array[]
+  vectors: Float32Array[],
+  lexicon?: Lexicon
 ): ScoredStory[] {
   const indexOf = new Map(today.map((a, i) => [a.url, i]));
   let remaining = [...stories];
@@ -187,8 +210,15 @@ export function absorbIntoTopics(
       const centroid = centroidOf(idx.map((i) => vectors[i]));
       const members = [...idx].sort((a, b) => cosine(vectors[b], centroid) - cosine(vectors[a], centroid)).map((i) => today[i]);
       // The row keeps the name more of its headlines mention (ties: the earlier one).
-      const topic = mentions(t.name, idx) > mentions(row.topic!, idx) ? t.name : row.topic!;
-      const name = displayName(topic, members.map((m) => m.title));
+      let topic = mentions(t.name, idx) > mentions(row.topic!, idx) ? t.name : row.topic!;
+      let name = displayName(topic, members.map((m) => m.title));
+      // Two names joined by one event read better as the event: "V Concert",
+      // not "Hương Lan"; "Asia Top Awards", not one of its winners.
+      const event = lexicon ? eventName(members.map((m) => m.title), lexicon) : undefined;
+      if (event) {
+        name = event;
+        topic = event.toLowerCase();
+      }
       const clash = [...remaining, ...rows].some((s) => s !== row && s.name.toLowerCase() === name.toLowerCase());
       rows[best] = {
         ...row,

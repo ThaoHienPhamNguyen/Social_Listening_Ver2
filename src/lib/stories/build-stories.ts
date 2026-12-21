@@ -70,5 +70,5 @@ export async function buildStories(input: {
   // Big topics replace the stories they cover (src/lib/stories/topics.ts).
   if (!input.lexicon) return scored;
   const topics = findTopics(today, todayVectors, prior, input.lexicon);
-  return absorbIntoTopics(scored, topics, today, todayVectors);
+  return absorbIntoTopics(scored, topics, today, todayVectors, input.lexicon);
 }
