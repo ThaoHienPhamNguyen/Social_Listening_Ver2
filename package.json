@@ -17,7 +17,8 @@
     "deep-crawl-facebook": "tsx src/run-deep-crawl-facebook.ts",
     "aggregate-engagement": "tsx src/run-aggregate-engagement.ts",
     "summarize-topics": "tsx src/run-summarize-topics.ts",
-    "eval-keywords": "tsx src/eval-keywords.ts"
+    "eval-keywords": "tsx src/eval-keywords.ts",
+    "eval-stories": "tsx src/eval-stories.ts"
   },
   "dependencies": {
     "@extractus/article-extractor": "^8.0.0",
