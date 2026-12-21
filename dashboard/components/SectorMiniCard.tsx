@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { CATEGORIES } from '../lib/categories';
 import { TrendingTabs } from './TrendingTabs';
 import type { EnrichedHotTopicRow } from '../lib/topic-engagement';
+import type { KeywordLabel } from '../lib/keyword-headlines';
 
 export function SectorMiniCard({
   category,
@@ -12,7 +13,7 @@ export function SectorMiniCard({
   category: string;
   trending: EnrichedHotTopicRow[];
   recent: EnrichedHotTopicRow[];
-  keywords: string[];
+  keywords: KeywordLabel[];
 }) {
   const meta = CATEGORIES.find((c) => c.value === category);
   if (!meta) return null;
@@ -33,13 +34,14 @@ export function SectorMiniCard({
         <div className="mt-4 pt-4 border-t border-line">
           <p className="text-[11px] font-semibold text-ink-3 tracking-wider uppercase mb-2">Từ khóa nổi bật</p>
           <div className="flex flex-wrap gap-2">
-            {keywords.map((k) => (
+            {keywords.map(({ keyword, headline }) => (
               <span
-                key={k}
-                className="text-xs px-2.5 py-1 rounded-full"
+                key={keyword}
+                title={headline ? `Từ khóa: ${keyword}` : undefined}
+                className="text-xs leading-snug px-2.5 py-1 rounded-xl"
                 style={{ background: `${meta.color}1a`, color: meta.color }}
               >
-                {k}
+                {headline ?? keyword}
               </span>
             ))}
           </div>

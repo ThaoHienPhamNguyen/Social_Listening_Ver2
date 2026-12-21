@@ -11,6 +11,7 @@ import { getBuzzTrend } from '../lib/get-buzz-trend';
 import { flattenAndRankHotTopics } from '../lib/trending';
 import { sortByRecency, type HotTopicRow } from '../lib/hot-topics';
 import { extractTopKeywords } from '../lib/top-keywords';
+import { getKeywordHeadlines, labelKeywords } from '../lib/keyword-headlines';
 import { computeBuzzByPlatform, type PlatformBuzz } from '../lib/buzz-by-platform';
 import { CATEGORIES } from '../lib/categories';
 import type { BuzzTrendPoint } from '../lib/buzz-trend';
@@ -111,14 +112,14 @@ async function loadSectorMiniCards(date: string | null) {
         const hotTopics = await getHotTopics(candidateReader, cat.value);
         const enriched = await loadThreadsEngagement(hotTopics.bySource, hotTopics.date);
         const flattened = flattenAndRankHotTopics(enriched);
+        const end = addDaysUTC(date, 1);
+        // Over-fetch: keywords cut from the same article collapse into one headline.
+        const keywords = extractTopKeywords(await candidateReader.getShortlistedForDateRange(cat.value, date, end), 16);
         return {
           category: cat.value,
           trending: flattened,
           recent: sortByRecency(flattened),
-          keywords: extractTopKeywords(
-            await candidateReader.getShortlistedForDateRange(cat.value, date, addDaysUTC(date, 1)),
-            8
-          ),
+          keywords: labelKeywords(keywords, await getKeywordHeadlines(client, keywords, date, end), 8),
         };
       })
     );

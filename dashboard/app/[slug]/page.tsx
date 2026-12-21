@@ -15,6 +15,7 @@ import { getBuzzTrend } from '../../lib/get-buzz-trend';
 import { flattenAndRankHotTopics } from '../../lib/trending';
 import { sortByRecency } from '../../lib/hot-topics';
 import { extractTopKeywords } from '../../lib/top-keywords';
+import { getKeywordHeadlines, labelKeywords, type KeywordLabel } from '../../lib/keyword-headlines';
 import { computeBuzzByPlatform, type PlatformBuzz } from '../../lib/buzz-by-platform';
 import type { BuzzTrendPoint } from '../../lib/buzz-trend';
 import { ArticlesSection } from '../../components/ArticlesSection';
@@ -100,16 +101,16 @@ async function loadSectorMetrics(category: string, date: string | null) {
   }
 }
 
-async function loadTopKeywords(category: string, date: string | null): Promise<string[]> {
+async function loadTopKeywords(category: string, date: string | null): Promise<KeywordLabel[]> {
   if (date === null) return [];
   try {
     const client = createServerSupabaseClient();
-    const candidates = await new SupabaseCandidateTopicsReader(client).getShortlistedForDateRange(
-      category,
-      addDaysUTC(date, -6),
-      addDaysUTC(date, 1)
-    );
-    return extractTopKeywords(candidates);
+    const start = addDaysUTC(date, -6);
+    const end = addDaysUTC(date, 1);
+    const candidates = await new SupabaseCandidateTopicsReader(client).getShortlistedForDateRange(category, start, end);
+    // Over-fetch: keywords cut from the same article collapse into one headline.
+    const keywords = extractTopKeywords(candidates, 24);
+    return labelKeywords(keywords, await getKeywordHeadlines(client, keywords, start, end), 12);
   } catch (err) {
     console.error(err);
     return [];
@@ -240,9 +241,13 @@ export default async function SectorPage({ params }: { params: Promise<{ slug: s
           <section className="bg-surface border border-line rounded-card shadow-card p-6 mb-8">
             <h2 className="text-base font-bold text-ink mb-4">Từ khóa nổi bật</h2>
             <div className="flex flex-wrap gap-2">
-              {topKeywords.map((k) => (
-                <span key={k} className="text-xs px-2.5 py-1 rounded-full bg-muted text-ink-2">
-                  {k}
+              {topKeywords.map(({ keyword, headline }) => (
+                <span
+                  key={keyword}
+                  title={headline ? `Từ khóa: ${keyword}` : undefined}
+                  className="text-xs leading-snug px-2.5 py-1 rounded-xl bg-muted text-ink-2"
+                >
+                  {headline ?? keyword}
                 </span>
               ))}
             </div>
