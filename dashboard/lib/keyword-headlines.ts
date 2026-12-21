@@ -79,7 +79,14 @@ export async function getKeywordHeadlines(
     list.push(row.article_title);
     titles.set(row.keyword, list);
   }
+  const norm = (s: string) => s.trim().toLowerCase();
   for (const [keyword, list] of titles) {
+    // An RSS story's name is already one of its headlines (RSS_TOPICS=stories):
+    // show it as-is rather than swapping in a sibling title.
+    if (list.some((t) => norm(t) === norm(keyword))) {
+      result.set(keyword, keyword);
+      continue;
+    }
     const headline = pickHeadline(list);
     if (headline) result.set(keyword, headline);
   }

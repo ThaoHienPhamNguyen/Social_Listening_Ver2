@@ -74,6 +74,29 @@ describe('getKeywordHeadlines', () => {
     expect(calls).toContainEqual({ method: 'lt', args: ['date', '2026-12-21'] });
   });
 
+  it('keeps a story name that is one of its own titles', async () => {
+    const name = 'Pomina bị chủ nợ nộp đơn yêu cầu mở thủ tục phá sản';
+    const rows = [
+      { keyword: name, article_title: 'Bị Thép Nam Sơn nộp đơn yêu cầu mở thủ tục phá sản, Pomina đang làm ăn ra sao?' },
+      { keyword: name, article_title: ' pomina bị chủ nợ nộp đơn yêu cầu mở thủ tục phá sản ' },
+      { keyword: name, article_title: 'Pomina bị nộp đơn yêu cầu phá sản' },
+    ];
+    const builder: Record<string, unknown> = new Proxy(
+      {},
+      {
+        get(_t, prop: string) {
+          if (prop === 'then') return (resolve: (v: unknown) => void) => resolve({ data: rows, error: null });
+          return () => builder;
+        },
+      }
+    );
+    const client = { from: () => builder } as unknown as SupabaseClient;
+
+    const result = await getKeywordHeadlines(client, [name], '2026-12-20', '2026-12-21');
+
+    expect(result.get(name)).toBe(name);
+  });
+
   it('skips the query when there are no keywords', async () => {
     const client = { from: () => { throw new Error('should not query'); } } as unknown as SupabaseClient;
     expect((await getKeywordHeadlines(client, [], '2026-12-20', '2026-12-21')).size).toBe(0);

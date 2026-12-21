@@ -199,6 +199,20 @@ with title, url, categories, snippet.
 - Weekends have fewer articles (297 on Sat 12-20 vs ~440 weekdays), so fewer
   stories.
 
+## Implementation result (2026-12-21)
+
+- Thresholds kept at the spike values: `STORY_STRONG 0.92`, `STORY_ANCHORED
+  0.87`, `STORY_CONTINUE 0.92` (`src/lib/stories/config.ts`).
+- `npm run eval-stories` on 12-16..12-20: 18–30 stories/day, ~30 s per day
+  locally. Tops: Hoài Lâm divorce (12-16), deputy PM on exit bans (12-17),
+  Vietravel Airlines renamed / Japan rate hike (12-18), MB raises $1.875bn
+  (12-19), The Face Vietnam (12-20). Daily gold columns rank 25th–30th
+  (6 papers vs baseline ~3.5–5.9 → growth 0.0–0.7).
+- Name continuity could not be shown in the eval: no story names are
+  stored yet (old fragment keywords are correctly ignored), so the same
+  story can carry a different name on consecutive eval days. It starts
+  working once the switch is on.
+
 ## Left to the builder
 
 Module layout, exact config names, test design, how history embeddings are

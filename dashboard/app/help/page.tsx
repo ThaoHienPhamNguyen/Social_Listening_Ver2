@@ -42,8 +42,8 @@ export default function HelpPage() {
             tương tác.
           </MetricItem>
           <MetricItem name="Topics Trending">
-            Số từ khóa khác nhau đang được shortlist bởi discovery layer (Google Trends/YouTube/RSS) trong
-            ngày — một từ khóa được nhiều nguồn cùng shortlist chỉ tính 1 lần.
+            Số chủ đề khác nhau đang được shortlist bởi discovery layer (Google Trends và báo/RSS) trong
+            ngày — một chủ đề được nhiều nguồn cùng shortlist chỉ tính 1 lần.
           </MetricItem>
           <MetricItem name="Audience Scale">
             Tổng lượt tương tác (like + reply/comment + repost + quote + share) cộng dồn trên các bài
@@ -59,9 +59,10 @@ export default function HelpPage() {
             bài báo thuộc nhiều lĩnh vực sẽ được chia đều % cho các lĩnh vực đó.
           </MetricItem>
           <MetricItem name="Top Trending hôm nay">
-            Danh sách các topic nổi bật nhất đang được shortlist, gộp chung từ cả 3 nguồn discovery (Google
-            Trends/YouTube/RSS) vào 1 bảng xếp hạng duy nhất theo Trending Score — xem đầy đủ ở trang
-            Trending Now (link "Xem tất cả →").
+            Danh sách các topic nổi bật nhất đang được shortlist, gộp chung từ các nguồn discovery (Google
+            Trends và báo/RSS) vào 1 bảng xếp hạng duy nhất theo Trending Score — xem đầy đủ ở trang
+            Trending Now (link "Xem tất cả →"). Với báo, mỗi mục là một câu chuyện: các bài từ ít nhất 2
+            tờ báo cùng đưa một tin, hiển thị bằng tiêu đề tiêu biểu nhất.
           </MetricItem>
         </GuideSection>
 
@@ -69,7 +70,9 @@ export default function HelpPage() {
           <MetricItem name="Trending Score">
             So sánh mức độ quan tâm hiện tại của từ khóa với baseline gần đây (do discovery layer tính
             riêng cho từng nguồn), nhân 100. Từ khóa mới chưa có đủ dữ liệu để so sánh sẽ hiện "Mới" thay
-            vì một con số vô nghĩa.
+            vì một con số vô nghĩa. Với câu chuyện từ báo: so số tờ báo đưa tin hôm nay với số báo trung
+            bình mỗi ngày trong 7 ngày trước (chuyện chưa từng có tính mức nền là 1) — tin lặp lại hằng
+            ngày như giá vàng chỉ lên cao khi nhiều báo viết hơn bình thường.
           </MetricItem>
           <MetricItem name="Bảng xếp hạng">
             Gộp tất cả từ khóa đang shortlist từ mọi nguồn/lĩnh vực vào 1 bảng duy nhất, xếp theo Trending
