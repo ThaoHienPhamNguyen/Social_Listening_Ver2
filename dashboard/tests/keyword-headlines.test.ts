@@ -102,3 +102,24 @@ describe('getKeywordHeadlines', () => {
     expect((await getKeywordHeadlines(client, [], '2026-12-20', '2026-12-21')).size).toBe(0);
   });
 });
+
+describe('getKeywordHeadlines with big topic names', () => {
+  it('shows a capitalized topic name as-is', async () => {
+    const rows = [
+      { keyword: 'Avengers: Doomsday', article_title: 'Avengers: Doomsday vượt 100 tỉ đồng doanh thu mở màn' },
+      { keyword: 'Avengers: Doomsday', article_title: "'Avengers: Doomsday', bước hụt của Marvel" },
+    ];
+    const builder: Record<string, unknown> = new Proxy(
+      {},
+      {
+        get(_t, prop: string) {
+          if (prop === 'then') return (resolve: (v: unknown) => void) => resolve({ data: rows, error: null });
+          return () => builder;
+        },
+      }
+    );
+    const client = { from: () => builder } as unknown as SupabaseClient;
+    const result = await getKeywordHeadlines(client, ['Avengers: Doomsday'], '2026-12-21', '2026-12-22');
+    expect(result.get('Avengers: Doomsday')).toBe('Avengers: Doomsday');
+  });
+});

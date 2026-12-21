@@ -46,6 +46,41 @@ export function topicNames(title: string, lexicon: Lexicon): string[] {
   return all.filter((n) => !TOPIC_STOPLIST.has(n));
 }
 
+/** The name as the titles write it (most common spelling); else each word capitalized. */
+export function displayName(name: string, titles: string[]): string {
+  const words = name.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(?<!\\p{L})${words.join('\\s+')}(?!\\p{L})`, 'giu');
+  const counts = new Map<string, number>();
+  for (const t of titles) {
+    for (const m of t.normalize('NFC').matchAll(re)) {
+      const form = m[0].replace(/\s+/g, ' ');
+      counts.set(form, (counts.get(form) ?? 0) + 1);
+    }
+  }
+  if (counts.size > 0) {
+    const [form] = [...counts].sort((a, b) => b[1] - a[1])[0];
+    const total = [...counts.values()].reduce((s, c) => s + c, 0);
+    // A one-word brand reads better with the capitalized word that usually
+    // follows it: "Harry" -> "Harry Potter", "Avengers" -> "Avengers: Doomsday".
+    if (!name.includes(' ')) {
+      // Case-sensitive (\p{Lu} must stay upper case), so match the spelling found above.
+      const esc = form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const next = new RegExp(`(?<!\\p{L})${esc}(:?\\s+)(\\p{Lu}[\\p{L}\\p{N}]*)(?!\\p{L})`, 'gu');
+      const longer = new Map<string, number>();
+      for (const t of titles) {
+        for (const m of t.normalize('NFC').matchAll(next)) {
+          const f = `${m[0].slice(0, m[0].length - m[1].length - m[2].length)}${m[1].startsWith(':') ? ': ' : ' '}${m[2]}`;
+          longer.set(f, (longer.get(f) ?? 0) + 1);
+        }
+      }
+      const best = [...longer].sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] * 2 >= total) return best[0];
+    }
+    return form;
+  }
+  return name.replace(/(^|\s)(\p{L})/gu, (_, sp: string, c: string) => sp + c.toUpperCase());
+}
+
 function papersOf(articles: StoryArticle[]): number {
   return new Set(articles.map((a) => publisherOf(a.url))).size;
 }
@@ -100,8 +135,8 @@ function majority(lists: string[][]): string[] {
 
 /**
  * Replaces the stories each topic covers (at least half their articles
- * mention the name) with one row for the topic, named by its most central
- * headline. Best topics first; a topic whose articles mostly went to an
+ * mention the name) with one row for the topic, named by the name as the
+ * headlines write it. Best topics first; a topic whose articles mostly went to an
  * earlier topic, or that adds no article to the one story it covers, is
  * skipped. The row keeps the growth of its hottest story. Output is sorted
  * like buildStories.
@@ -127,18 +162,20 @@ export function absorbIntoTopics(
     if (t.members.length <= Math.max(0, ...covered.map((s) => s.members.length))) continue;
 
     remaining = remaining.filter((s) => !covered.includes(s));
-    const taken = new Set([...remaining, ...rows].map((s) => s.name));
+    const taken = new Set([...remaining, ...rows].map((s) => s.name.toLowerCase()));
     const centroid = centroidOf(t.members.map((i) => vectors[i]));
     const byCentrality = [...t.members].sort((a, b) => cosine(vectors[b], centroid) - cosine(vectors[a], centroid));
-    const head = byCentrality.find((i) => !taken.has(today[i].title));
-    if (head === undefined) {
+    const members = byCentrality.map((i) => today[i]);
+    // Named by the name itself ("Avengers", "Hậu Hoàng"): short, readable, and
+    // the same row day after day. The topic page lists the full headlines.
+    const name = displayName(t.name, members.map((m) => m.title));
+    if (taken.has(name.toLowerCase())) {
       remaining.push(...covered);
       continue;
     }
     t.members.forEach((i) => used.add(i));
-    const members = byCentrality.map((i) => today[i]);
     rows.push({
-      name: today[head].title,
+      name,
       members,
       papers: t.papers,
       baseline: t.baseline,

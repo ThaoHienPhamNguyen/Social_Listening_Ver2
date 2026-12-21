@@ -83,7 +83,9 @@ export async function getKeywordHeadlines(
   for (const [keyword, list] of titles) {
     // An RSS story's name is already one of its headlines (RSS_TOPICS=stories):
     // show it as-is rather than swapping in a sibling title.
-    if (list.some((t) => norm(t) === norm(keyword))) {
+    // A big topic's name ("Avengers: Doomsday", "Hậu Hoàng") is written with
+    // capitals too; old keyword fragments were stored lower case.
+    if (keyword !== keyword.toLowerCase() || list.some((t) => norm(t) === norm(keyword))) {
       result.set(keyword, keyword);
       continue;
     }

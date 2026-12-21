@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildLexicon } from '../../src/lib/keyword-quality/lexicon.js';
 import type { StoryArticle } from '../../src/lib/stories/cluster.js';
 import type { ScoredStory } from '../../src/lib/stories/build-stories.js';
-import { absorbIntoTopics, findTopics, topicNames } from '../../src/lib/stories/topics.js';
+import { absorbIntoTopics, displayName, findTopics, topicNames } from '../../src/lib/stories/topics.js';
 
 const lexicon = buildLexicon(['thanh', 'long', 'phim', 'giá', 'vàng']);
 
@@ -106,7 +106,7 @@ describe('absorbIntoTopics', () => {
     expect(topic.members).toHaveLength(4);
     expect(topic.papers).toBe(4);
     expect(topic.growth).toBe(4);
-    expect(today.map((a) => a.title)).toContain(topic.name);
+    expect(topic.name).toBe('Avengers');
     expect(out.find((s) => s.name === 'Giá vàng giảm')).toBeDefined();
     expect(out[0].topic).toBe('avengers');
   });
@@ -158,5 +158,25 @@ describe('big topic edge cases', () => {
 describe('line-ups', () => {
   it('keeps a title that lists singers', () => {
     expect(topicNames('V Concert: Danh ca Ngọc Sơn, Hương Lan bùng nổ bên Tóc Tiên, Hồ Ngọc Hà', lexicon)).toContain('hương lan');
+  });
+});
+
+describe('displayName', () => {
+  it('takes the name as written in the titles', () => {
+    expect(displayName('hậu hoàng', ['Tin nhắn cuối cùng của Hậu Hoàng'])).toBe('Hậu Hoàng');
+    expect(displayName('robert downey jr', ["Robert Downey Jr. được khen"])).toBe('Robert Downey Jr');
+    expect(displayName('vietjet', ['Hãng VIETJET và Vietjet mở đường bay', 'Vietjet nhận tàu bay'])).toBe('Vietjet');
+  });
+
+  it('capitalizes each word when no title has it', () => {
+    expect(displayName('thanh tùng', ['Không liên quan'])).toBe('Thanh Tùng');
+  });
+});
+
+describe('displayName of a one-word brand', () => {
+  it('keeps the word that usually follows it', () => {
+    expect(displayName('harry', ["Tập đầu 'Harry Potter' được khen", 'Harry Potter: Canh bạc 200 triệu USD', 'Harry đi học'])).toBe('Harry Potter');
+    expect(displayName('avengers', ['Avengers: Doomsday thu 100 tỉ', "'Avengers: Doomsday', bước hụt", 'Avengers bị chê'])).toBe('Avengers: Doomsday');
+    expect(displayName('vietjet', ['Vietjet khai trương đường bay', 'Vietjet nhận tàu bay'])).toBe('Vietjet');
   });
 });

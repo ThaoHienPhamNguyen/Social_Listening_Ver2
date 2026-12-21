@@ -57,3 +57,24 @@ record, Robert Downey Jr. praised, premiere) and the best story was 19th.
 - A big topic's headline changes day to day, so its daily chart is short.
 - The dashboard does not show the topic name ("Avengers") as a label; the
   stories table has no column for it. The topic page lists all its articles.
+
+## Update 2026-12-21: rows show the topic name; the topic page lists articles
+
+User feedback: full headlines made the columns too long. Decided with the user
+("cách 1"):
+
+- A big topic row is named by the name itself, as the headlines write it
+  (`displayName`): "Avengers: Doomsday", "Hậu Hoàng", "Harry Potter". A
+  one-word brand takes the capitalized word that follows it in at least half
+  its mentions. The name is the same every day, so the topic's daily chart
+  continues.
+- Stories without a name keep their headline, cut at 2 lines in the lists
+  (full text on hover).
+- Each row shows "N bài" (RSS rows) next to category and source; the score
+  moved to that line so the title gets the full width.
+- The topic page (`/topic/[keyword]`) lists the articles behind the row for the
+  last 7 days, newest first, with the newspaper and date
+  (`dashboard/lib/topic-articles.ts`).
+- "Từ khóa nổi bật" pills show a capitalized RSS keyword as-is (big topic names
+  and story headlines); only old lower-case fragments are swapped for a
+  headline.

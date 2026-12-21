@@ -9,8 +9,21 @@ import { SingleLineChart } from '../../../components/SingleLineChart';
 import { Topbar } from '../../../components/layout/Topbar';
 import { MetricTooltip } from '../../../components/MetricTooltip';
 import { METRIC_TOOLTIPS } from '../../../lib/metric-tooltips';
+import { getTopicArticles, type TopicArticle } from '../../../lib/topic-articles';
 
 export const dynamic = 'force-dynamic';
+
+// Best-effort: without the list the page still shows the charts.
+async function loadTopicArticles(keyword: string): Promise<TopicArticle[]> {
+  try {
+    const client = createServerSupabaseClient();
+    const latestDate = await new SupabaseCandidateTopicsReader(client).getLatestDate();
+    return latestDate === null ? [] : await getTopicArticles(client, keyword, latestDate);
+  } catch (err) {
+    console.error(err);
+    return [];
+  }
+}
 
 async function loadTopicDetail(keyword: string): Promise<TopicDetailData | null | { error: string }> {
   try {
@@ -33,7 +46,7 @@ async function loadTopicDetail(keyword: string): Promise<TopicDetailData | null 
 export default async function TopicDetailPage({ params }: { params: Promise<{ keyword: string }> }) {
   const { keyword: encodedKeyword } = await params;
   const keyword = decodeURIComponent(encodedKeyword);
-  const detail = await loadTopicDetail(keyword);
+  const [detail, articles] = await Promise.all([loadTopicDetail(keyword), loadTopicArticles(keyword)]);
 
   if (detail !== null && 'error' in detail) {
     return (
@@ -81,6 +94,31 @@ export default async function TopicDetailPage({ params }: { params: Promise<{ ke
           <div className="bg-surface border border-line rounded-card shadow-card p-6">
             <h2 className="text-base font-bold text-ink mb-2">Nội dung đang nói gì</h2>
             <p className="text-sm text-ink-2">{detail.summary}</p>
+          </div>
+        )}
+
+        {articles.length > 0 && (
+          <div className="bg-surface border border-line rounded-card shadow-card p-6">
+            <h2 className="text-base font-bold text-ink mb-4">
+              Các bài báo ({articles.length})
+            </h2>
+            <ul className="divide-y divide-line">
+              {articles.map((a) => (
+                <li key={a.url} className="py-3">
+                  <a
+                    href={a.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-ink hover:text-brand transition-colors"
+                  >
+                    {a.title}
+                  </a>
+                  <p className="text-[11px] text-ink-3 mt-0.5">
+                    {a.paper} · {a.date.split('-').reverse().join('/')}
+                  </p>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

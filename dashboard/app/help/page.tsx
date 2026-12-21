@@ -62,7 +62,9 @@ export default function HelpPage() {
             Danh sách các topic nổi bật nhất đang được shortlist, gộp chung từ các nguồn discovery (Google
             Trends và báo/RSS) vào 1 bảng xếp hạng duy nhất theo Trending Score — xem đầy đủ ở trang
             Trending Now (link "Xem tất cả →"). Với báo, mỗi mục là một câu chuyện: các bài từ ít nhất 2
-            tờ báo cùng đưa một tin, hiển thị bằng tiêu đề tiêu biểu nhất.
+            tờ báo cùng đưa một tin, hiển thị bằng tiêu đề tiêu biểu nhất. Khi nhiều tờ báo cùng viết về một
+            nhân vật, bộ phim hay công ty từ nhiều góc khác nhau, các tin đó gộp thành một chủ đề lớn, hiển
+            thị bằng tên (ví dụ "Avengers: Doomsday"). Bấm vào một mục để xem đủ các bài báo.
           </MetricItem>
         </GuideSection>
 
