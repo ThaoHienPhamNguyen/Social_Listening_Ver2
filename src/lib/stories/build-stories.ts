@@ -1,5 +1,7 @@
 import { cosine, type Embedder } from '../keyword-quality/embedder.js';
+import type { Lexicon } from '../keyword-quality/lexicon.js';
 import { buildAnchors } from '../keyword-quality/name-anchors.js';
+import { absorbIntoTopics, findTopics } from './topics.js';
 import { clusterStories, dedupeArticles, type StoryArticle } from './cluster.js';
 import { assignNames, baselinePapers, storyGrowth, type ArticleWindow } from './score.js';
 
@@ -10,6 +12,8 @@ export interface ScoredStory {
   baseline: number;
   growth: number;
   categories: string[];
+  /** Set when the row is a big topic: the shared name, lower case. */
+  topic?: string;
 }
 
 /**
@@ -23,6 +27,8 @@ export async function buildStories(input: {
   priorWindows: StoryArticle[][];
   storedNames: string[];
   embedder: Embedder;
+  /** When given, big topics replace the stories they cover. */
+  lexicon?: Lexicon;
 }): Promise<ScoredStory[]> {
   const today = dedupeArticles(input.today);
   if (today.length === 0) return [];
@@ -47,7 +53,7 @@ export async function buildStories(input: {
     .map((name) => ({ name, vector: vectorOf.get(name)! }));
   const names = assignNames(stories, stored, memberTitles);
 
-  return stories
+  const scored = stories
     .map((s, i) => {
       const baseline = baselinePapers(s.centroid, windows);
       return {
@@ -60,4 +66,9 @@ export async function buildStories(input: {
       };
     })
     .sort((a, b) => b.growth - a.growth || b.members.length - a.members.length);
+
+  // Big topics replace the stories they cover (src/lib/stories/topics.ts).
+  if (!input.lexicon) return scored;
+  const topics = findTopics(today, todayVectors, prior, input.lexicon);
+  return absorbIntoTopics(scored, topics, today, todayVectors);
 }

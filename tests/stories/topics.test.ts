@@ -1,0 +1,162 @@
+import { describe, it, expect } from 'vitest';
+import { buildLexicon } from '../../src/lib/keyword-quality/lexicon.js';
+import type { StoryArticle } from '../../src/lib/stories/cluster.js';
+import type { ScoredStory } from '../../src/lib/stories/build-stories.js';
+import { absorbIntoTopics, findTopics, topicNames } from '../../src/lib/stories/topics.js';
+
+const lexicon = buildLexicon(['thanh', 'long', 'phim', 'giá', 'vàng']);
+
+function unit(...xs: number[]): Float32Array {
+  const n = Math.sqrt(xs.reduce((s, x) => s + x * x, 0));
+  return new Float32Array(xs.map((x) => x / n));
+}
+
+const art = (title: string, url: string, categories: string[] = ['giai_tri']): StoryArticle => ({
+  title,
+  url,
+  categories,
+  snippet: '',
+});
+
+describe('topicNames', () => {
+  it('keeps multi-syllable names and capitalized foreign words', () => {
+    expect(topicNames("Robert Downey Jr. được khen trong 'Avengers: Doomsday'", lexicon)).toEqual(
+      expect.arrayContaining(['robert downey jr', 'avengers', 'doomsday'])
+    );
+    expect(topicNames('Avengers: Doomsday phá kỷ lục phòng vé', lexicon)).toContain('avengers');
+  });
+
+  it('drops places, countries and generic words', () => {
+    const names = topicNames('Trung Quốc mua vàng, Đà Nẵng đón khách, VN-Index giảm ở TPHCM, Concert Vietnam', lexicon);
+    for (const n of ['trung quốc', 'đà nẵng', 'index', 'tphcm', 'concert', 'vietnam']) expect(names).not.toContain(n);
+  });
+
+  it('ignores Vietnamese words written without tone marks', () => {
+    expect(topicNames('Ca sĩ Thanh Long ra phim mới', lexicon)).not.toContain('thanh');
+    expect(topicNames('Ca sĩ Thanh Long ra phim mới', lexicon)).toContain('thanh long');
+  });
+});
+
+describe('findTopics', () => {
+  const close = [unit(1, 0.1, 0), unit(1, 0, 0.1), unit(1, 0.1, 0.1), unit(1, 0.05, 0)];
+
+  it('needs three newspapers and coherent titles', () => {
+    const today = [
+      art('Avengers thu 100 tỷ', 'https://tuoitre.vn/1'),
+      art('Avengers bị chê', 'https://vnexpress.net/2'),
+      art('Fan Avengers ức chế', 'https://thanhnien.vn/3'),
+      art('Avengers nhận điểm kém', 'https://vnexpress.net/4'),
+    ];
+    const topics = findTopics(today, close, [[]], lexicon);
+    expect(topics).toHaveLength(1);
+    expect(topics[0]).toMatchObject({ name: 'avengers', papers: 3, baseline: 0, growth: 3 });
+    expect(topics[0].members.sort()).toEqual([0, 1, 2, 3]);
+
+    expect(findTopics(today.slice(0, 2), close.slice(0, 2), [[]], lexicon)).toEqual([]);
+  });
+
+  it('rejects a name shared by unrelated titles', () => {
+    const today = [
+      art('Boeing giao máy bay', 'https://tuoitre.vn/1'),
+      art('Boeing bị phạt', 'https://vnexpress.net/2'),
+      art('Boeing tuyển người', 'https://thanhnien.vn/3'),
+    ];
+    const spread = [unit(1, 0, 0), unit(0, 1, 0), unit(0, 0, 1)];
+    expect(findTopics(today, spread, [[]], lexicon)).toEqual([]);
+  });
+
+  it('scores against the papers that named it on prior days', () => {
+    const today = [
+      art('Avengers thu 100 tỷ', 'https://tuoitre.vn/1'),
+      art('Avengers bị chê', 'https://vnexpress.net/2'),
+      art('Fan Avengers ức chế', 'https://thanhnien.vn/3'),
+    ];
+    const prior = [[art('Avengers sắp chiếu', 'https://tuoitre.vn/9'), art('Avengers bán vé', 'https://vov.vn/8')], []];
+    const [t] = findTopics(today, close.slice(0, 3), prior, lexicon);
+    expect(t.baseline).toBe(1);
+    expect(t.growth).toBe(2);
+  });
+});
+
+describe('absorbIntoTopics', () => {
+  const today = [
+    art('Avengers thu 100 tỷ', 'https://tuoitre.vn/1'),
+    art('Avengers: Doomsday thu 100 tỷ', 'https://vov.vn/2'),
+    art('Avengers bị chê', 'https://vnexpress.net/3'),
+    art('Avengers bị chê tệ nhất', 'https://thanhnien.vn/4'),
+    art('Giá vàng giảm', 'https://tuoitre.vn/5', ['tai_chinh']),
+    art('Giá vàng giảm mạnh', 'https://vnexpress.net/6', ['tai_chinh']),
+  ];
+  const vectors = [unit(1, 0.1, 0), unit(1, 0.12, 0), unit(1, 0, 0.1), unit(1, 0, 0.12), unit(0, 1, 0), unit(0, 1, 0.01)];
+  const story = (name: string, idx: number[], growth: number): ScoredStory => ({
+    name,
+    members: idx.map((i) => today[i]),
+    papers: new Set(idx.map((i) => new URL(today[i].url).host)).size,
+    baseline: 0,
+    growth,
+    categories: today[idx[0]].categories,
+  });
+  const stories = [story('Avengers thu 100 tỷ', [0, 1], 2), story('Avengers bị chê', [2, 3], 2), story('Giá vàng giảm', [4, 5], 1)];
+
+  it('replaces the stories a topic covers and keeps the rest', () => {
+    const topics = findTopics(today, vectors, [[]], lexicon);
+    const out = absorbIntoTopics(stories, topics, today, vectors);
+    expect(out).toHaveLength(2);
+    const topic = out.find((s) => s.topic === 'avengers')!;
+    expect(topic.members).toHaveLength(4);
+    expect(topic.papers).toBe(4);
+    expect(topic.growth).toBe(4);
+    expect(today.map((a) => a.title)).toContain(topic.name);
+    expect(out.find((s) => s.name === 'Giá vàng giảm')).toBeDefined();
+    expect(out[0].topic).toBe('avengers');
+  });
+
+  it('leaves a story alone when the topic adds nothing to it', () => {
+    const one = [story('Avengers thu 100 tỷ', [0, 1, 2, 3], 2)];
+    const topics = findTopics(today, vectors, [[]], lexicon);
+    expect(absorbIntoTopics(one, topics, today, vectors)).toEqual(one);
+  });
+
+  it('never reuses a story name for the topic headline', () => {
+    const topics = findTopics(today, vectors, [[]], lexicon);
+    const out = absorbIntoTopics(stories, topics, today, vectors);
+    expect(new Set(out.map((s) => s.name)).size).toBe(out.length);
+  });
+});
+
+describe('big topic edge cases', () => {
+  it('keeps the growth of its hottest story', () => {
+    const today = [
+      art('Avengers thu 100 tỷ', 'https://tuoitre.vn/1'),
+      art('Avengers: Doomsday thu 100 tỷ', 'https://vov.vn/2'),
+      art('Avengers bị chê', 'https://vnexpress.net/3'),
+    ];
+    const vectors = [unit(1, 0.1, 0), unit(1, 0.12, 0), unit(1, 0, 0.1)];
+    const prior = [[art('Avengers ra rạp', 'https://tuoitre.vn/9'), art('Avengers bán vé', 'https://vov.vn/8'), art('Avengers', 'https://vnexpress.net/7')]];
+    const hot: ScoredStory = { name: 'Avengers thu 100 tỷ', members: today.slice(0, 2), papers: 2, baseline: 0, growth: 2, categories: ['giai_tri'] };
+    const topics = findTopics(today, vectors, prior, lexicon);
+    expect(topics[0].growth).toBe(0);
+    const [row] = absorbIntoTopics([hot], topics, today, vectors);
+    expect(row.topic).toBe('avengers');
+    expect(row.growth).toBe(2);
+  });
+
+  it('ignores list titles that name many companies', () => {
+    const t = 'Gửi 100 triệu tại BIDV, VietinBank, Vietcombank, Agribank, HDBank lãi bao nhiêu?';
+    expect(topicNames(t, lexicon)).toEqual([]);
+  });
+
+  it('drops generic English business words', () => {
+    expect(topicNames('Vietravel Airlines đổi tên, Saigontourist Group hợp tác', lexicon)).not.toEqual(
+      expect.arrayContaining(['airlines'])
+    );
+    expect(topicNames('Saigontourist Group hợp tác', lexicon)).not.toContain('group');
+    expect(topicNames('Vietravel Airlines đổi tên', lexicon)).toContain('vietravel');
+  });
+});
+
+describe('line-ups', () => {
+  it('keeps a title that lists singers', () => {
+    expect(topicNames('V Concert: Danh ca Ngọc Sơn, Hương Lan bùng nổ bên Tóc Tiên, Hồ Ngọc Hà', lexicon)).toContain('hương lan');
+  });
+});

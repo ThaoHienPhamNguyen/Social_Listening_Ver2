@@ -7,6 +7,7 @@ import type { Embedder } from '../keyword-quality/embedder.js';
 import { recentKeywordsWindow } from '../keyword-quality/recent-keywords.js';
 import { BASELINE_DAYS } from './config.js';
 import { buildStories } from './build-stories.js';
+import { loadLexicon, type Lexicon } from '../keyword-quality/lexicon.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,7 +43,9 @@ export class StoryTopicSource implements DiscoverySource {
     private embedder: Embedder,
     private history: Pick<CandidateTopicRepository, 'getRecentKeywords'>,
     private articleLinkRepo?: Pick<TopicArticleDataRepository, 'upsertLinks'>,
-    private now: () => Date = () => new Date()
+    private now: () => Date = () => new Date(),
+    // Big topics need the Vietnamese word list (src/lib/stories/topics.ts).
+    private lexicon: () => Lexicon | undefined = loadLexicon
   ) {}
 
   async fetchCandidates(): Promise<RawCandidate[]> {
@@ -53,8 +56,16 @@ export class StoryTopicSource implements DiscoverySource {
 
     const { sinceDate, beforeDate } = recentKeywordsWindow(now);
     const storedNames = await this.history.getRecentKeywords('rss', sinceDate, beforeDate);
-    const stories = await buildStories({ today, priorWindows: prior, storedNames, embedder: this.embedder });
-    console.log(`RSS stories: ${stories.length} stories from ${today.length} articles`);
+    const stories = await buildStories({
+      today,
+      priorWindows: prior,
+      storedNames,
+      embedder: this.embedder,
+      lexicon: this.lexicon(),
+    });
+    console.log(
+      `RSS stories: ${stories.length} stories (${stories.filter((s) => s.topic).length} big topics) from ${today.length} articles`
+    );
 
     const date = now.toISOString().slice(0, 10);
     const seen = new Set<string>();

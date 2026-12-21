@@ -8,6 +8,7 @@ import { SupabaseArticleRepository } from './lib/article-repository';
 import { SupabaseCandidateTopicRepository } from './lib/candidate-topic-repository';
 import { TransformersEmbedder } from './lib/keyword-quality/embedder';
 import { recentKeywordsWindow } from './lib/keyword-quality/recent-keywords';
+import { loadLexicon } from './lib/keyword-quality/lexicon';
 import { buildStories } from './lib/stories/build-stories';
 import { splitWindows } from './lib/stories/story-topic-source';
 import { BASELINE_DAYS } from './lib/stories/config';
@@ -25,6 +26,7 @@ async function main() {
   const articles = new SupabaseArticleRepository(client);
   const history = new SupabaseCandidateTopicRepository(client);
   const embedder = new TransformersEmbedder();
+  const lexicon = loadLexicon();
   mkdirSync('eval-output', { recursive: true });
 
   for (const date of dates) {
@@ -35,7 +37,7 @@ async function main() {
     const { today, prior } = splitWindows(all, now);
     const { sinceDate, beforeDate } = recentKeywordsWindow(new Date(now.getTime() - 1));
     const storedNames = await history.getRecentKeywords('rss', sinceDate, beforeDate);
-    const stories = await buildStories({ today, priorWindows: prior, storedNames, embedder });
+    const stories = await buildStories({ today, priorWindows: prior, storedNames, embedder, lexicon });
     const secs = ((Date.now() - t0) / 1000).toFixed(0);
 
     const lines = [
@@ -49,7 +51,7 @@ async function main() {
     ];
     stories.forEach((s, i) => {
       lines.push(
-        `| ${i + 1} | ${s.growth.toFixed(2)} | ${s.papers} | ${s.baseline.toFixed(2)} | ${s.members.length} | ${s.categories.join(', ') || '—'} | **${cell(s.name)}** |`
+        `| ${i + 1} | ${s.growth.toFixed(2)} | ${s.papers} | ${s.baseline.toFixed(2)} | ${s.members.length} | ${s.categories.join(', ') || '—'} | ${s.topic ? `[${s.topic}] ` : ''}**${cell(s.name)}** |`
       );
       for (const m of s.members.filter((m) => m.title !== s.name).slice(0, MAX_MEMBERS_SHOWN)) {
         lines.push(`| | | | | | | · ${cell(m.title)} _(${publisherOf(m.url)})_ |`);

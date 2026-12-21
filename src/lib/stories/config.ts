@@ -15,3 +15,13 @@ export const MIN_PAPERS = 2;
 export const BASELINE_DAYS = 7;
 /** Links older than the newest RSS story link by more than this belong to an earlier run. */
 export const STALE_MARGIN_MS = 15 * 60 * 1000;
+
+// Big topics (docs/superpowers/specs/2026-12-21-rss-big-topics-design.md).
+/** Distinct newspapers that must mention a name today for a big topic. */
+export const TOPIC_MIN_PAPERS = 3;
+/** Mean cosine of the topic's titles to their centroid; below it the name joins unrelated news. */
+export const TOPIC_COHERENCE = 0.85;
+/** A topic is skipped when this share of its articles already went to an earlier topic. */
+export const TOPIC_MAX_REUSED_SHARE = 0.6;
+/** A title naming this many names is a list (bank rates), not about any of them. */
+export const TOPIC_LIST_NAMES = 4;
