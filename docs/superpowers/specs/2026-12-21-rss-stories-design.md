@@ -133,12 +133,12 @@ with title, url, categories, snippet.
    across the cutover; papers drive only the score), `growth_rate` from step
    7, `category_hint` from step 5. `topic_article_data` rows link the name to
    every member article (same dedupe rules as today).
-9. **Replace today's RSS rows** *(builder-check answer, my call)*. Each
-   story run deletes today's `source='rss'` rows (and today's RSS
-   `topic_article_data` links) that it did not write, so stories that split,
-   merged or dropped below 2 papers between the 3 daily runs leave no stale
-   rows, and on cutover day the morning's fragment rows go away. Only today's
-   date is touched; earlier days are never deleted. No schema migration.
+9. **No deletes** *(user decision 2026-12-21, after weighing the risk)*.
+   Rows from an earlier run today that this run did not rewrite (a story
+   that split, merged or dropped below 2 papers; the morning's fragment
+   keywords on cutover day) stay in the database untouched. They are kept
+   off the dashboard by ranking instead: see "stale rows" below. No schema
+   migration.
 
 ### Ranking (rank-and-select)
 
@@ -148,6 +148,13 @@ with title, url, categories, snippet.
   growth_rate" rule must not apply to RSS story rows.
 - Shortlist by `growth_rate` (ties: more articles first), same top-N per
   source and per category as now. Other sources unchanged.
+- **Stale rows.** `candidate_topics.updated_at` is set by a trigger on every
+  upsert (migration 0003). For RSS, only today's rows touched by the latest
+  RSS write are eligible: `updated_at` ≥ (latest RSS `updated_at` today −
+  15 min). Older rows are left unshortlisted, and the dashboard's trending
+  lists and pills only show shortlisted rows. (Builder: confirm an upsert
+  with unchanged values still fires the trigger; if not, the RSS source
+  must touch a value on every write.)
 
 ### Dashboard
 
@@ -172,6 +179,15 @@ with title, url, categories, snippet.
   member titles, papers, baseline, category). Nothing written to the DB.
 - Order: build + tests → eval on several recent days → user reviews → turn
   the flag on → check the first live run.
+
+## Risk controls (user asked, 2026-12-21)
+
+- Nothing changes on the dashboard until the user has reviewed eval output
+  on several real days and approved.
+- `RSS_TOPICS=stories` switch: removing it returns to the keyword path on
+  the next run.
+- No data is deleted.
+- Google Trends and the paused sources are untouched.
 
 ## Known limits (tell the user, don't patch with word rules)
 
