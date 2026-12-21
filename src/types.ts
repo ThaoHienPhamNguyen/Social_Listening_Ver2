@@ -42,6 +42,9 @@ export interface RawCandidate {
   // `categories`; YouTube: which seed keyword's category produced this
   // candidate) — bypasses matchCategories()'s substring guessing for these.
   knownCategories?: Category[];
+  // knownCategories is final: no substring match, no classifier (RSS
+  // stories — a headline naming "du lịch" in passing is not travel news).
+  categoriesFinal?: boolean;
 }
 
 export interface CandidateTopic {

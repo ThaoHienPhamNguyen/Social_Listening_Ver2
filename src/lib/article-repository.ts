@@ -14,6 +14,8 @@ export interface RecentArticleTitle {
   categories: string[];
   url: string;
   snippet: string;
+  /** Set by getTitlesBetween, whose callers split articles into time windows. */
+  created_at?: string;
 }
 
 export interface ArticleRepository {
@@ -28,6 +30,8 @@ export interface ArticleRepository {
   getRecentTitles(days: number): Promise<RecentArticleTitle[]>;
   /** Titles of articles created within the given UTC day (YYYY-MM-DD). */
   getTitlesForDate(date: string): Promise<RecentArticleTitle[]>;
+  /** Titles of articles created in [start, end), oldest first, with created_at. */
+  getTitlesBetween(start: Date, end: Date): Promise<RecentArticleTitle[]>;
 }
 
 export class SupabaseArticleRepository implements ArticleRepository {
@@ -117,5 +121,34 @@ export class SupabaseArticleRepository implements ArticleRepository {
       url: row.url as string,
       snippet: row.snippet as string,
     }));
+  }
+
+  async getTitlesBetween(start: Date, end: Date) {
+    // Paged: PostgREST caps a single read (commonly 1000 rows) and 8 days of
+    // articles (~3.5k) exceed it.
+    const PAGE = 1000;
+    const out: RecentArticleTitle[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await this.client
+        .from('articles')
+        .select('title, categories, url, snippet, created_at')
+        .gte('created_at', start.toISOString())
+        .lt('created_at', end.toISOString())
+        .order('created_at', { ascending: true })
+        .order('url', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      for (const row of data ?? []) {
+        out.push({
+          title: row.title as string,
+          categories: (row.categories as string[] | null) ?? [],
+          url: row.url as string,
+          snippet: (row.snippet as string | null) ?? '',
+          created_at: row.created_at as string,
+        });
+      }
+      if ((data?.length ?? 0) < PAGE) break;
+    }
+    return out;
   }
 }

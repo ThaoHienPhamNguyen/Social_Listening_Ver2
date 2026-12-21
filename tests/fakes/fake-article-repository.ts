@@ -88,4 +88,11 @@ export class FakeArticleRepository implements ArticleRepository {
       })
       .map((a) => ({ title: a.title, categories: a.categories, url: a.url, snippet: a.snippet }));
   }
+
+  async getTitlesBetween(start: Date, end: Date) {
+    return this.articles
+      .filter((a) => a.created_at !== undefined && a.created_at >= start.toISOString() && a.created_at < end.toISOString())
+      .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+      .map((a) => ({ title: a.title, categories: a.categories ?? [], url: a.url, snippet: a.snippet ?? '', created_at: a.created_at }));
+  }
 }
