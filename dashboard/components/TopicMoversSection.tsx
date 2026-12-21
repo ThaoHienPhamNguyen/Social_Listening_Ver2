@@ -25,7 +25,7 @@ function MoverList({ movers }: { movers: TopicMover[] }) {
           >
             <span className="text-xs font-bold text-ink-3 w-4 flex-shrink-0">{i + 1}</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-ink truncate group-hover:text-brand transition-colors">
+              <p className="text-sm font-semibold text-ink line-clamp-3 break-words leading-snug group-hover:text-brand transition-colors">
                 {m.keyword}
               </p>
               {meta && (

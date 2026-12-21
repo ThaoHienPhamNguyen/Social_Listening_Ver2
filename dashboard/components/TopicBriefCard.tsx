@@ -9,7 +9,7 @@ export function TopicBriefCard({ row }: { row: HotTopicRow }) {
       className="block bg-surface border border-line rounded-card shadow-card p-5 hover:border-brand transition-colors"
     >
       <div className="flex items-center justify-between gap-3 mb-1.5">
-        <h3 className="text-sm font-bold text-ink truncate">{row.keyword}</h3>
+        <h3 className="text-sm font-bold text-ink line-clamp-3 break-words leading-snug">{row.keyword}</h3>
         <span className="text-xs font-bold text-ink-2 whitespace-nowrap flex-shrink-0">
           {formatTrendingScore(row.trendingScore)}
         </span>

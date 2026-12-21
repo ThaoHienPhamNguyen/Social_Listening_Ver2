@@ -26,7 +26,7 @@ export function TrendingTable({ rows }: { rows: EnrichedHotTopicRow[] }) {
             >
               <span className="w-6 text-center text-xs font-bold text-ink-3 flex-shrink-0">{i + 1}</span>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-ink truncate group-hover:text-brand transition-colors">
+                <p title={row.keyword} className="text-sm font-semibold text-ink line-clamp-3 break-words leading-snug group-hover:text-brand transition-colors">
                   {row.keyword}
                 </p>
                 <div className="flex items-center gap-2 mt-0.5">
