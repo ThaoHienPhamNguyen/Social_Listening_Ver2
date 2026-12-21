@@ -148,13 +148,15 @@ with title, url, categories, snippet.
   growth_rate" rule must not apply to RSS story rows.
 - Shortlist by `growth_rate` (ties: more articles first), same top-N per
   source and per category as now. Other sources unchanged.
-- **Stale rows.** `candidate_topics.updated_at` is set by a trigger on every
-  upsert (migration 0003). For RSS, only today's rows touched by the latest
-  RSS write are eligible: `updated_at` ≥ (latest RSS `updated_at` today −
-  15 min). Older rows are left unshortlisted, and the dashboard's trending
-  lists and pills only show shortlisted rows. (Builder: confirm an upsert
-  with unchanged values still fires the trigger; if not, the RSS source
-  must touch a value on every write.)
+- **Stale rows.** For RSS, only today's stories written by the latest RSS
+  run are eligible. Every story link the run writes to `topic_article_data`
+  carries the run's time in `fetched_at`; rank-and-select keeps the keywords
+  whose links are within 15 min of the newest link today
+  (`src/lib/stories/fresh-keywords.ts`). Older rows are left unshortlisted,
+  and the dashboard's trending lists and pills only show shortlisted rows.
+  *(Changed after the final review: `candidate_topics.updated_at` cannot be
+  used, because rank-and-select's own shortlist updates bump it, so after a
+  run that wrote nothing, an earlier-shortlisted fragment row looked fresh.)*
 
 ### Dashboard
 
@@ -185,7 +187,11 @@ with title, url, categories, snippet.
 - Nothing changes on the dashboard until the user has reviewed eval output
   on several real days and approved.
 - `RSS_TOPICS=stories` switch: removing it returns to the keyword path on
-  the next run.
+  the next run. **Rollback note:** story rows already written that UTC day
+  stay, and the keyword path ranks them by keyword history (new names →
+  "Mới"), so the dashboard can show stories mixed with keywords until the
+  next UTC day (07:00 Vietnam time). Turning the switch off takes full
+  effect the following day.
 - No data is deleted.
 - Google Trends and the paused sources are untouched.
 
