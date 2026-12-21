@@ -1,9 +1,10 @@
 import { MetricTooltip } from './MetricTooltip';
 import { METRIC_TOOLTIPS } from '../lib/metric-tooltips';
-import type { PlatformBuzz } from '../lib/buzz-by-platform';
+import { visiblePlatforms, type PlatformBuzz } from '../lib/buzz-by-platform';
 
 export function BuzzByPlatformSection({ data }: { data: PlatformBuzz[] }) {
-  const hasAny = data.some((d) => d.pct > 0);
+  const shown = visiblePlatforms(data);
+  const hasAny = shown.length > 0;
 
   return (
     <section className="bg-surface border border-line rounded-card shadow-card p-6">
@@ -15,7 +16,7 @@ export function BuzzByPlatformSection({ data }: { data: PlatformBuzz[] }) {
         <p className="text-sm text-ink-3">Chưa có dữ liệu.</p>
       ) : (
         <div className="space-y-3">
-          {data.map((d) => (
+          {shown.map((d) => (
             <div key={d.label} className="flex items-center gap-3">
               <span className="text-xs text-ink-3 w-24 flex-shrink-0">{d.label}</span>
               <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">

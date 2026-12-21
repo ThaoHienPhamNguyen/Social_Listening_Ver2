@@ -37,3 +37,9 @@ export function computeBuzzByPlatform(
 
   return raw.map((r) => ({ label: r.label, pct: r.floor + (bonusLabels.has(r.label) ? 1 : 0) }));
 }
+
+// A platform with no posts in the window (e.g. Threads while its Apify crawl
+// is paused) is hidden rather than shown as a 0% bar.
+export function visiblePlatforms(data: PlatformBuzz[]): PlatformBuzz[] {
+  return data.filter((d) => d.pct > 0);
+}

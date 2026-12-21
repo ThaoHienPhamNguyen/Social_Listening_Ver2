@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeBuzzByPlatform } from '../lib/buzz-by-platform';
+import { computeBuzzByPlatform, visiblePlatforms } from '../lib/buzz-by-platform';
 import type { ThreadsEngagementDaily } from '../lib/types';
 
 function threadsRow(overrides: Partial<ThreadsEngagementDaily> = {}): ThreadsEngagementDaily {
@@ -25,5 +25,13 @@ describe('computeBuzzByPlatform', () => {
   it('returns all zeros when there is no data at all', () => {
     const result = computeBuzzByPlatform([], []);
     expect(result.every((r) => r.pct === 0)).toBe(true);
+  });
+});
+
+describe('visiblePlatforms', () => {
+  it('hides platforms with no posts (paused Threads)', () => {
+    expect(visiblePlatforms([{ label: 'Báo điện tử', pct: 100 }, { label: 'Threads', pct: 0 }])).toEqual([
+      { label: 'Báo điện tử', pct: 100 },
+    ]);
   });
 });
