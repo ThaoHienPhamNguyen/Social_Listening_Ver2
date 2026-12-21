@@ -24,19 +24,27 @@ describe('.github/workflows/discovery-ingestion.yml', () => {
     expect(doc['jobs']['rank-and-select']['if']).toBe('${{ !cancelled() }}');
   });
 
-  it('schedules 3 runs per day via cron, same cadence as RSS ingestion', () => {
-    const schedule = doc.on.schedule;
-    expect(schedule).toHaveLength(1);
-    expect(schedule[0].cron.split(' ')[1].split(',')).toHaveLength(3);
+  // Discovery reads the articles RSS ingestion just wrote, so it runs right
+  // after every RSS run (2026-12-21: a manual Discovery ran before RSS and
+  // missed the day's articles).
+  it('runs after every RSS ingestion run, whatever its result', () => {
+    expect(doc.on.workflow_run).toEqual({ workflows: ['RSS ingestion'], types: ['completed'] });
+    const rss = load(readFileSync('.github/workflows/rss-ingestion.yml', 'utf8')) as any;
+    expect(rss.name).toBe('RSS ingestion');
   });
 
   // GitHub delays or drops scheduled runs at the top of the hour under load
   // (observed 2026-12-12..14: only 1 of 3 daily runs happened).
-  it('schedules off the top of the hour, at the same minute as RSS ingestion', () => {
-    const minute = doc.on.schedule[0].cron.split(' ')[0];
+  it('keeps one daily fallback run off the top of the hour', () => {
+    const schedule = doc.on.schedule;
+    expect(schedule).toHaveLength(1);
+    const [minute, hour] = schedule[0].cron.split(' ');
+    expect(hour.split(',')).toHaveLength(1);
     expect(minute).not.toBe('0');
-    const rss = load(readFileSync('.github/workflows/rss-ingestion.yml', 'utf8')) as any;
-    expect(rss.on.schedule[0].cron.split(' ')[0]).toBe(minute);
+  });
+
+  it('queues instead of overlapping runs', () => {
+    expect(doc.concurrency?.['cancel-in-progress']).toBe(false);
   });
 
   it('passes OPENAI_API_KEY through to the discovery-ingest job for LLM category classification', () => {

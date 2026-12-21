@@ -1,14 +1,23 @@
 name: Discovery ingestion
 
 on:
+  # Right after every RSS ingestion run (scheduled or manual), whatever its
+  # result: a partly failed run still wrote articles. 2026-12-21: a manual
+  # Discovery ran before RSS and missed the day's articles.
+  workflow_run:
+    workflows: ['RSS ingestion']
+    types: [completed]
   schedule:
-    # 09:17 / 12:17 / 21:17 Vietnam time (ICT, UTC+7) — 1h after RSS
-    # ingestion's schedule, so this doesn't contend for GitHub Actions
-    # runners or read the articles table while ingest-rss is writing to it.
-    # Minute 17, not 0: GitHub delays or drops top-of-the-hour scheduled runs
-    # under load (2026-12-12..14 only 1 of 3 daily runs happened).
-    - cron: '17 2,5,14 * * *'
+    # Fallback for days GitHub drops RSS runs: 21:47 Vietnam time (ICT, UTC+7),
+    # between RSS runs. Minute 47, not 0: GitHub delays or drops
+    # top-of-the-hour scheduled runs under load.
+    - cron: '47 14 * * *'
   workflow_dispatch: {}
+
+# The fallback and a chained run can coincide: queue, never overlap.
+concurrency:
+  group: discovery-ingestion
+  cancel-in-progress: false
 
 jobs:
   # Apify jobs (deep-crawl, aggregate-engagement) paused 2026-12-11 while the

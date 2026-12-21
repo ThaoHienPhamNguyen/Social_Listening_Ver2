@@ -2,12 +2,17 @@ name: RSS ingestion
 
 on:
   schedule:
-    # 08:17 / 11:17 / 20:17 Vietnam time (ICT, UTC+7) — ~1h after VTV's
-    # midday/evening Thời sự broadcasts, so source sites have updated.
+    # Every 3 hours: 07:17, 10:17, 13:17 … 04:17 Vietnam time (ICT, UTC+7).
+    # Discovery ingestion runs right after each run (its workflow_run trigger).
     # Minute 17, not 0: GitHub delays or drops top-of-the-hour scheduled runs
     # under load (2026-12-12..14 only 1 of 3 daily runs happened).
-    - cron: '17 1,4,13 * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch: {}
+
+# A late scheduled run waits for the previous one instead of overlapping it.
+concurrency:
+  group: rss-ingestion
+  cancel-in-progress: false
 
 jobs:
   ingest-rss:

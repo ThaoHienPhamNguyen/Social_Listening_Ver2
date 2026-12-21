@@ -13,9 +13,15 @@ describe('.github/workflows/rss-ingestion.yml', () => {
     expect(doc['jobs']['crawl-content']['needs']).toBe('ingest-rss');
   });
 
-  it('schedules 3 runs per day via cron', () => {
+  it('runs every 3 hours, off the top of the hour', () => {
     const schedule = doc.on.schedule;
     expect(schedule).toHaveLength(1);
-    expect(schedule[0].cron.split(' ')[1].split(',')).toHaveLength(3);
+    const [minute, hour] = schedule[0].cron.split(' ');
+    expect(hour).toBe('*/3');
+    expect(minute).not.toBe('0');
+  });
+
+  it('never runs two ingestions at once', () => {
+    expect(doc.concurrency?.['cancel-in-progress']).toBe(false);
   });
 });
