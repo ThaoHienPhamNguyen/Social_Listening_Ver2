@@ -48,4 +48,15 @@ export const sources: RssSource[] = [
   { id: 'kenh14-tai-chinh', name: 'Kenh14 - Money14', url: 'https://kenh14.vn/rss/money14.rss', defaultCategory: 'tai_chinh' },
   { id: 'kenh14-giai-tri', name: 'Kenh14 - Star', url: 'https://kenh14.vn/rss/star.rss', defaultCategory: 'giai_tri' },
   { id: 'kenh14-du-lich', name: 'Kenh14 - Ăn Chơi Đi', url: 'https://kenh14.vn/rss/an-choi-di.rss', defaultCategory: 'du_lich' },
+
+  // Added 2026-12-21. Người Lao Động (nld.com.vn) was checked and skipped: its
+  // feeds now redirect into tuoitre.vn/nld and stopped updating in June 2026.
+  // Báo Đầu tư was skipped too: its feed returns no items.
+  { id: 'znews-tai-chinh', name: 'Znews - Kinh doanh', url: 'https://znews.vn/rss/kinh-doanh-tai-chinh.rss', defaultCategory: 'tai_chinh' },
+  { id: 'znews-giai-tri', name: 'Znews - Giải trí', url: 'https://znews.vn/rss/giai-tri.rss', defaultCategory: 'giai_tri' },
+  { id: 'znews-du-lich', name: 'Znews - Du lịch', url: 'https://znews.vn/rss/du-lich.rss', defaultCategory: 'du_lich' },
+
+  { id: 'vtcnews-tai-chinh', name: 'VTC News - Kinh tế', url: 'https://vtcnews.vn/rss/kinh-te.rss', defaultCategory: 'tai_chinh' },
+  { id: 'vtcnews-giai-tri', name: 'VTC News - Giải trí', url: 'https://vtcnews.vn/rss/giai-tri.rss', defaultCategory: 'giai_tri' },
+  { id: 'vtcnews-du-lich', name: 'VTC News - Du lịch', url: 'https://vtcnews.vn/rss/du-lich.rss', defaultCategory: 'du_lich' },
 ];
