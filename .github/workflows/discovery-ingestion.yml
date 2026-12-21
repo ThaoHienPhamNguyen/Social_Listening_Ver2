@@ -38,7 +38,10 @@ jobs:
           HF_CACHE_DIR: .cache/hf
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          # YouTube PAUSED 2026-12-21 (seed searches returned skits, not
+          # trends). Without the key the YouTube source is skipped. To restore,
+          # see docs/superpowers/specs/2026-12-21-pause-youtube.md.
+          # YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       - uses: actions/cache/save@v4
         if: always() && hashFiles('.cache/hf/**') != ''

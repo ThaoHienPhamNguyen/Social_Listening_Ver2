@@ -2,6 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CandidateTopic } from './types';
 import { fetchAllPages } from './paginated-fetch';
 
+// Sources whose rows are hidden from every dashboard read. YouTube was paused
+// on 2026-12-21: keyword search ranked by views returned skits and
+// clickbait, not trends (docs/superpowers/specs/2026-12-21-pause-youtube.md).
+// Its old rows stay in the database; remove 'youtube' here to show them again.
+export const HIDDEN_SOURCES = ['youtube'];
+const HIDDEN_SOURCES_FILTER = `(${HIDDEN_SOURCES.join(',')})`;
+
 export interface CandidateTopicsReader {
   // Most recent date (YYYY-MM-DD) that has at least one shortlisted
   // candidate, or null if none exists yet. Deliberately NOT "latest date
@@ -35,6 +42,7 @@ export class SupabaseCandidateTopicsReader implements CandidateTopicsReader {
     const { data, error } = await this.client
       .from('candidate_topics')
       .select('date')
+      .not('source', 'in', HIDDEN_SOURCES_FILTER)
       .eq('is_shortlisted', true)
       .order('date', { ascending: false })
       .limit(1);
@@ -47,6 +55,7 @@ export class SupabaseCandidateTopicsReader implements CandidateTopicsReader {
       this.client
         .from('candidate_topics')
         .select('id, source, keyword, date, metric_value, growth_rate, category_hint, is_shortlisted, created_at, summary')
+        .not('source', 'in', HIDDEN_SOURCES_FILTER)
         .eq('date', date)
         .order('metric_value', { ascending: false })
         .order('id', { ascending: true })
@@ -59,6 +68,7 @@ export class SupabaseCandidateTopicsReader implements CandidateTopicsReader {
       this.client
         .from('candidate_topics')
         .select('id, source, keyword, date, metric_value, growth_rate, category_hint, is_shortlisted, created_at, summary')
+        .not('source', 'in', HIDDEN_SOURCES_FILTER)
         .eq('keyword', keyword)
         .gte('date', startDate)
         .lt('date', endDateExclusive)
@@ -76,6 +86,7 @@ export class SupabaseCandidateTopicsReader implements CandidateTopicsReader {
       this.client
         .from('candidate_topics')
         .select('id, source, keyword, date, metric_value, growth_rate, category_hint, is_shortlisted, created_at, summary')
+        .not('source', 'in', HIDDEN_SOURCES_FILTER)
         .eq('is_shortlisted', true)
         .contains('category_hint', [category])
         .gte('date', startDate)
