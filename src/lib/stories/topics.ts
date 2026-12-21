@@ -156,8 +156,52 @@ export function absorbIntoTopics(
   let remaining = [...stories];
   const used = new Set<number>();
   const rows: ScoredStory[] = [];
+  const rowMembers: number[][] = [];
+  const owner = new Map<number, number>();
+  const mentions = (name: string, idx: number[]) =>
+    idx.filter((i) => today[i].title.normalize('NFC').toLowerCase().includes(name)).length;
 
   for (const t of topics) {
+    // Two names of one event ("V Concert", "Hương Lan" singing at it): when
+    // half this topic's articles already belong to one row, it joins that row.
+    const shared = new Map<number, number>();
+    for (const i of t.members) {
+      const o = owner.get(i);
+      if (o !== undefined) shared.set(o, (shared.get(o) ?? 0) + 1);
+    }
+    const [best, n] = [...shared].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
+    if (n * 2 >= t.members.length) {
+      const inTopic = new Set(t.members);
+      const covered = remaining.filter(
+        (s) => s.members.filter((m) => inTopic.has(indexOf.get(m.url) ?? -1)).length * 2 >= s.members.length
+      );
+      remaining = remaining.filter((s) => !covered.includes(s));
+      const added = t.members.filter((i) => !owner.has(i));
+      const idx = [...rowMembers[best], ...added];
+      added.forEach((i) => {
+        owner.set(i, best);
+        used.add(i);
+      });
+      rowMembers[best] = idx;
+      const row = rows[best];
+      const centroid = centroidOf(idx.map((i) => vectors[i]));
+      const members = [...idx].sort((a, b) => cosine(vectors[b], centroid) - cosine(vectors[a], centroid)).map((i) => today[i]);
+      // The row keeps the name more of its headlines mention (ties: the earlier one).
+      const topic = mentions(t.name, idx) > mentions(row.topic!, idx) ? t.name : row.topic!;
+      const name = displayName(topic, members.map((m) => m.title));
+      const clash = [...remaining, ...rows].some((s) => s !== row && s.name.toLowerCase() === name.toLowerCase());
+      rows[best] = {
+        ...row,
+        name: clash ? row.name : name,
+        topic: clash ? row.topic : topic,
+        members,
+        papers: papersOf(members),
+        growth: Math.max(row.growth, t.growth, ...covered.map((c) => c.growth)),
+        categories: majority(members.map((m) => m.categories)),
+      };
+      continue;
+    }
+
     const reused = t.members.filter((i) => used.has(i)).length / t.members.length;
     if (reused >= TOPIC_MAX_REUSED_SHARE) continue;
     const inTopic = new Set(t.members);
@@ -178,7 +222,11 @@ export function absorbIntoTopics(
       remaining.push(...covered);
       continue;
     }
-    t.members.forEach((i) => used.add(i));
+    t.members.forEach((i) => {
+      used.add(i);
+      if (!owner.has(i)) owner.set(i, rows.length);
+    });
+    rowMembers.push([...t.members]);
     rows.push({
       name,
       members,

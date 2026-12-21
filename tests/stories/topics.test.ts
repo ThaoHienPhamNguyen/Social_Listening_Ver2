@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildLexicon } from '../../src/lib/keyword-quality/lexicon.js';
 import type { StoryArticle } from '../../src/lib/stories/cluster.js';
 import type { ScoredStory } from '../../src/lib/stories/build-stories.js';
-import { absorbIntoTopics, displayName, findTopics, topicNames } from '../../src/lib/stories/topics.js';
+import { absorbIntoTopics, displayName, findTopics, topicNames, type Topic } from '../../src/lib/stories/topics.js';
 
 const lexicon = buildLexicon(['thanh', 'long', 'phim', 'giá', 'vàng']);
 
@@ -187,5 +187,31 @@ describe("displayName of a brand named by its second word", () => {
   });
   it("keeps the name alone when no word usually comes before it", () => {
     expect(displayName("vietjet", ["Hãng Vietjet mở đường bay", "Vietjet nhận tàu bay", "Khách Vietjet tăng"])).toBe("Vietjet");
+  });
+});
+
+describe("overlapping big topics", () => {
+  const today = [
+    art("Dàn sao hội tụ ở V Concert", "https://vtcnews.vn/0"),
+    art("Hương Lan xuất hiện bất ngờ ở V Concert", "https://tuoitre.vn/1"),
+    art("V Concert: Ngọc Sơn, Hương Lan bùng nổ", "https://vietnamnet.vn/2"),
+    art("V Concert 2026: 30.000 khán giả", "https://nhandan.vn/3"),
+    art("Hương Lan hát Dạ cổ hoài lang", "https://thanhnien.vn/4"),
+    art("Nghệ sĩ Hương Lan, Ngọc Sơn hòa giọng", "https://vnexpress.net/5"),
+  ];
+  const vectors = today.map((_, i) => unit(1, 0.01 * i, 0));
+  const topic = (name: string, members: number[], growth: number): Topic => ({ name, members, papers: members.length, baseline: 0, growth });
+
+  it("merges a topic sharing half its articles with an earlier one into one row", () => {
+    const out = absorbIntoTopics([], [topic("hương lan", [4, 2, 5, 1], 4), topic("v concert", [0, 1, 2, 3], 3.7)], today, vectors);
+    expect(out).toHaveLength(1);
+    expect(out[0].members).toHaveLength(6);
+    expect(out[0].papers).toBe(6);
+    expect(out[0].growth).toBe(4);
+  });
+
+  it("keeps topics apart when they share only one article", () => {
+    const out = absorbIntoTopics([], [topic("hương lan", [4, 5, 1], 4), topic("v concert", [0, 1, 3], 3.7)], today, vectors);
+    expect(out).toHaveLength(2);
   });
 });
